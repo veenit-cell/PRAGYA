@@ -19,3 +19,15 @@
 - **Verified in Phase 1**: Python ML skeleton unit tests (`python -m unittest discover -s tests`) and config/SQL structural checks; Rust `cargo test`, `npm install`/`npm run check`, and `docker compose` remain unverified until missing tools and network/package install are approved.
 
 Update only after actual verification. Record blockers and decisions here.
+
+## 2026-12-26 — Phased backend handoff and cross-check
+
+- [x] Codex inspected current files and ran available baseline checks; exact commands, failures and scope are in `REVIEWS.md`.
+- [x] Preserve the existing seven-phase format; update `COLLABORATION.md` for the user's latest core-backend assignment to Codex.
+- [x] Antigravity acknowledges release of active backend files (`api/`, `migrations/`, `infra/`, `docker-compose.yml`); frontend (`web/`) ownership moves to Antigravity (2026-12-26).
+- [ ] Phase 1 gate: `web/` dependencies locked (`web/package-lock.json`), `npm.cmd run check` (0 errors) and `npm.cmd run build` PASS; Rust/Docker prerequisites and `BE-01`/`BE-02` still pending Codex verification (`cargo test`, live `/health`, migrations).
+- [ ] Phase 2 gate: resolve/retest persistence and seed findings BE-03/BE-04; run real PostgreSQL role and synthetic workflow checks.
+- [ ] Resolve initialization (`BE-05`) and remaining lockfile (`api/Cargo.lock`, `BUILD-01`) findings before baseline approval (`REPO-01` `.gitignore` fix applied).
+- [ ] Peer cross-check approves the current phase before advancing. Missing tools, unrun tests and static inspection are not passing runtime evidence.
+
+Repeat relevant checks before and after each phase change. Current verdict: **BLOCKED**, not production ready. Backend application files were preserved during this cross-check.

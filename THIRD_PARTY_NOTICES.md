@@ -32,7 +32,7 @@ Inventory each dependency with exact version, license, source URL and required n
 | `@sveltejs/kit` | `3.7.0` | MIT | https://www.npmjs.com/package/@sveltejs/kit |
 | `svelte` | `5.63.0` | MIT | https://www.npmjs.com/package/svelte |
 | `svelte-check` | `4.8.2` | MIT | https://www.npmjs.com/package/svelte-check |
-| `typescript` | `7.1.2` | Apache-2.0 | https://www.npmjs.com/package/typescript |
+| `typescript` | `6.0.3` | Apache-2.0 | https://www.npmjs.com/package/typescript |
 | `vite` | `8.4.6` | MIT | https://www.npmjs.com/package/vite |
 
 ### Optional ML Worker (`ml/requirements.txt`)
