@@ -1,4 +1,5 @@
 <script lang="ts">
+	import StatusState from '$lib/components/StatusState.svelte';
 	import {
 		MAX_CLIENT_PAGE_LIMIT,
 		PIPELINE_STAGES,
@@ -35,6 +36,10 @@
 	function stageLabel(stage: LeadStage): string {
 		return PIPELINE_STAGES.find((s) => s.id === stage)?.label ?? stage;
 	}
+
+	let isDeniedError = $derived(
+		Boolean(errorMessage && (errorMessage.startsWith('HTTP 401:') || errorMessage.startsWith('HTTP 403:')))
+	);
 </script>
 
 <section class="card list-panel" aria-labelledby="lead-queue-heading">
@@ -65,11 +70,15 @@
 	</div>
 
 	{#if loading}
-		<p class="state-box muted" role="status">Loading scoped masked leads...</p>
+		<StatusState kind="loading" message="Loading scoped masked leads..." />
 	{:else if errorMessage}
-		<div class="alert alert-err" role="alert">{errorMessage}</div>
+		<StatusState
+			kind={isDeniedError ? 'denied' : 'error'}
+			title={isDeniedError ? 'Access Restricted' : 'Unable to Load Leads'}
+			message={errorMessage}
+		/>
 	{:else if leads.length === 0}
-		<p class="state-box muted">No leads match the current scope or filter.</p>
+		<StatusState kind="empty" message="No leads match the current scope or filter." />
 	{:else}
 		<ul class="lead-list" aria-label="Masked leads list">
 			{#each leads as lead (lead.id)}
@@ -198,15 +207,6 @@
 
 	.mono {
 		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-	}
-
-	.state-box {
-		margin: 0;
-		padding: 1rem;
-		text-align: center;
-		border: 1px dashed var(--border-strong);
-		border-radius: 8px;
-		font-size: 0.875rem;
 	}
 
 	.pagination-row {

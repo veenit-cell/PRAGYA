@@ -65,3 +65,10 @@ test('browser source never writes to localStorage or sessionStorage', () => {
 		);
 	}
 });
+
+test('design system includes reduced-motion rule and core state/table components exist', () => {
+	const cssText = fs.readFileSync(path.join(WEB_SRC, 'app.css'), 'utf8');
+	assert.ok(cssText.includes('prefers-reduced-motion: reduce'));
+	assert.ok(fs.existsSync(path.join(WEB_SRC, 'lib', 'components', 'StatusState.svelte')));
+	assert.ok(fs.existsSync(path.join(WEB_SRC, 'lib', 'components', 'DataTable.svelte')));
+});
