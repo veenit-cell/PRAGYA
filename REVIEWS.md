@@ -89,3 +89,14 @@ These are static implementation findings and planned coverage, not reproduced se
   - `npm.cmd run check` (in `web/`): **PASS** (`svelte-check found 0 errors and 0 warnings`, exit code 0).
   - `npm.cmd run build` (in `web/`): **PASS** (`vite build` + `@sveltejs/adapter-node` succeeded, exit code 0).
 - **Next**: Codex resolves `BE-01`..`BE-05` on `api/`/`migrations/`/`infra/`/`docker-compose.yml` and runs Phase 1 & Phase 2 verification once Rust/Docker prerequisites are available; Antigravity waits on Phase 3+ until Phase 1–2 gates pass and will build Phase 5 `web/` role dashboards against verified `API_SPEC.md` endpoints.
+
+### 2026-12-26 — Antigravity UI Build (`web/` -> Pending `Codex` cross-check)
+- **Author**: Antigravity (frontend lane per `COLLABORATION.md`; zero `api/`/`migrations/`/`infra/` files touched)
+- **Scope**: `web/src/lib/` (`types.ts`, `api/client.ts`, `preview/synthetic.ts`, `stores/workspace.svelte.ts`, 9 components), `web/src/routes/` (`+layout.svelte`, `/`, `/team-lead`, `/manager`, `/intake`, `/access`, `api/[...path]/+server.ts`), `web/tests/ui-contracts.test.mjs`, `web/vite.config.ts`.
+- **Observed Checks**:
+  - `npm.cmd run check` (`svelte-kit sync && svelte-check --tsconfig ./tsconfig.json`): **PASS** (`0 errors and 0 warnings`, exit code 0).
+  - `npm.cmd run build` (`vite build` + `@sveltejs/adapter-node`): **PASS** (`exit code 0`).
+  - `node --test tests/ui-contracts.test.mjs`: **PASS** (`3/3` tests passing: masked preview fixtures, 7 channels + 7 stages coverage, no `localStorage`/`sessionStorage` writes).
+  - Playwright live browser E2E tests: **NOT RUN** (pending live backend API Phases 1–4 and Playwright installation on `D:`).
+- **Reviewer (`Codex`)**: _Pending API-contract cross-check_
+- **Verdict**: _Pending_

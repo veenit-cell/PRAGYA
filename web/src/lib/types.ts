@@ -1,0 +1,201 @@
+export type Role = 'counsellor' | 'team_lead' | 'manager';
+
+export type LeadStage =
+	| 'new'
+	| 'contacted'
+	| 'qualified'
+	| 'counselling_scheduled'
+	| 'application_started'
+	| 'enrolled'
+	| 'closed_lost';
+
+export type Channel =
+	| 'call'
+	| 'whatsapp'
+	| 'sms'
+	| 'email'
+	| 'web_chat'
+	| 'video'
+	| 'walk_in';
+
+export type InteractionDirection = 'inbound' | 'outbound' | 'internal';
+
+export type InteractionStatus =
+	| 'queued'
+	| 'simulated_sent'
+	| 'sent'
+	| 'delivered'
+	| 'received'
+	| 'failed'
+	| 'ambiguous';
+
+export interface StageMeta {
+	id: LeadStage;
+	label: string;
+	nextStages: LeadStage[];
+}
+
+export const PIPELINE_STAGES: StageMeta[] = [
+	{ id: 'new', label: 'New', nextStages: ['contacted', 'qualified', 'closed_lost'] },
+	{
+		id: 'contacted',
+		label: 'Contacted',
+		nextStages: ['qualified', 'counselling_scheduled', 'closed_lost']
+	},
+	{
+		id: 'qualified',
+		label: 'Qualified',
+		nextStages: ['counselling_scheduled', 'application_started', 'closed_lost']
+	},
+	{
+		id: 'counselling_scheduled',
+		label: 'Counselling Scheduled',
+		nextStages: ['application_started', 'enrolled', 'closed_lost']
+	},
+	{
+		id: 'application_started',
+		label: 'Application Started',
+		nextStages: ['enrolled', 'closed_lost']
+	},
+	{ id: 'enrolled', label: 'Enrolled', nextStages: [] },
+	{ id: 'closed_lost', label: 'Closed Lost', nextStages: ['contacted'] }
+];
+
+export interface ChannelMeta {
+	id: Channel;
+	label: string;
+	modeBadge: 'Simulated' | 'Local Sandbox' | 'Native Local' | 'Manual Form';
+	description: string;
+}
+
+export const CHANNEL_CATALOG: ChannelMeta[] = [
+	{
+		id: 'call',
+		label: 'Voice Call',
+		modeBadge: 'Simulated',
+		description: 'Simulated call lifecycle; gateway masks destination.'
+	},
+	{
+		id: 'whatsapp',
+		label: 'WhatsApp',
+		modeBadge: 'Simulated',
+		description: 'Simulated template delivery; no external WhatsApp message sent.'
+	},
+	{
+		id: 'sms',
+		label: 'SMS',
+		modeBadge: 'Simulated',
+		description: 'Simulated SMS dispatch via local gateway outbox.'
+	},
+	{
+		id: 'email',
+		label: 'Email',
+		modeBadge: 'Local Sandbox',
+		description: 'Local sandbox capture; never sent to external domains.'
+	},
+	{
+		id: 'web_chat',
+		label: 'Web Chat',
+		modeBadge: 'Native Local',
+		description: 'Native local admissions chat thread.'
+	},
+	{
+		id: 'video',
+		label: 'Video Session',
+		modeBadge: 'Local Sandbox',
+		description: 'Local scheduled link demo for virtual counselling.'
+	},
+	{
+		id: 'walk_in',
+		label: 'Walk-in Desk',
+		modeBadge: 'Manual Form',
+		description: 'Manual campus counselling visit summary.'
+	}
+];
+
+export interface MaskedLead {
+	id: string;
+	tenant_id: string;
+	team_id: string | null;
+	owner_id: string | null;
+	display_name: string;
+	programme: string;
+	source: string;
+	stage: LeadStage;
+	masked_phone: string | null;
+	masked_email: string | null;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface TaskSummary {
+	id: string;
+	title: string;
+	status: string;
+	due_at: string;
+}
+
+export interface LeadDetailResponse {
+	lead: MaskedLead;
+	open_tasks: TaskSummary[];
+}
+
+export interface LeadsListResponse {
+	items: MaskedLead[];
+	limit: number;
+	offset: number;
+	total_in_scope: number;
+}
+
+export interface TimelineInteraction {
+	id: string;
+	lead_id: string;
+	channel: Channel;
+	direction: InteractionDirection;
+	status: InteractionStatus;
+	is_simulated: boolean;
+	redacted_summary: string;
+	provider_ref: string | null;
+	created_at: string;
+}
+
+export interface AuditEvent {
+	id: string;
+	actor_id: string | null;
+	resource_type: string;
+	resource_id: string | null;
+	action: string;
+	outcome: 'allow' | 'deny' | 'error';
+	timestamp: string;
+	event_hash: string;
+}
+
+export interface RiskEvent {
+	id: string;
+	session_id: string;
+	score: number;
+	model_version: string;
+	explanation: Record<string, unknown>;
+	disposition: 'open' | 'acknowledged' | 'benign' | 'escalated';
+	created_at: string;
+}
+
+export interface HealthPayload {
+	status?: string;
+	service?: string;
+	version?: string;
+	database?: string;
+	timestamp_utc?: string;
+	error?: string;
+}
+
+export interface StaffMemberRef {
+	id: string;
+	display_name: string;
+	role: Role;
+	team_id: string | null;
+	team_name: string;
+}
+
+export const MAX_CLIENT_PAGE_LIMIT = 50;
+export const DEFAULT_CLIENT_PAGE_LIMIT = 20;

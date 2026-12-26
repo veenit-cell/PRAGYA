@@ -6,7 +6,7 @@
 - [ ] Auth, device and network checks
 - [ ] Vault, masking and access audit
 - [ ] Seven adapters and unified timeline
-- [ ] Three role dashboards
+- [ ] Three role dashboards (SvelteKit UI implemented in `web/` for Counsellor, Team Lead, Manager, Public Intake, and Access/Health with masked contact cards, 7-stage pipeline, 7-channel composer/timeline, client-only preview toggle, and usability timing/error metrics; `svelte-check` 0 errors/0 warnings, `vite build`, and 3/3 `ui-contracts.test.mjs` pass; Playwright E2E against live backend API pending Phases 1–4 backend verification and Codex cross-check)
 - [ ] Local AI evaluation
 - [ ] Acceptance tests and fixes
 - [ ] Cost sheet with dated sources

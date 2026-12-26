@@ -1,0 +1,148 @@
+import {
+	DEFAULT_CLIENT_PAGE_LIMIT,
+	MAX_CLIENT_PAGE_LIMIT,
+	type Channel,
+	type HealthPayload,
+	type LeadDetailResponse,
+	type LeadStage,
+	type LeadsListResponse,
+	type MaskedLead,
+	type TimelineInteraction,
+	type AuditEvent,
+	type RiskEvent
+} from '$lib/types';
+
+export class ApiClientError extends Error {
+	status: number;
+	code: string;
+
+	constructor(status: number, code: string, message: string) {
+		super(message);
+		this.status = status;
+		this.code = code;
+	}
+}
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+	const res = await fetch(url, {
+		...init,
+		headers: {
+			'content-type': 'application/json',
+			...(init?.headers ?? {})
+		}
+	});
+
+	let payload: Record<string, unknown> = {};
+	try {
+		payload = (await res.json()) as Record<string, unknown>;
+	} catch {
+		payload = {};
+	}
+
+	if (!res.ok) {
+		const code = typeof payload.error === 'string' ? payload.error : `http_${res.status}`;
+		const message =
+			typeof payload.message === 'string'
+				? payload.message
+				: `Request failed with HTTP ${res.status}`;
+		throw new ApiClientError(res.status, code, message);
+	}
+
+	return payload as unknown as T;
+}
+
+export async function fetchHealth(): Promise<{ ok: boolean; status: number; data: HealthPayload }> {
+	const res = await fetch('/api/health');
+	const data = (await res.json()) as HealthPayload;
+	return { ok: res.ok, status: res.status, data };
+}
+
+export async function loginStaff(email: string, password: string): Promise<Record<string, unknown>> {
+	return requestJson('/api/auth/login', {
+		method: 'POST',
+		body: JSON.stringify({ email, password })
+	});
+}
+
+export interface IntakePayload {
+	display_name: string;
+	programme: string;
+	source: string;
+	phone?: string;
+	email?: string;
+	consent_channels: Channel[];
+}
+
+export async function submitIntake(payload: IntakePayload): Promise<MaskedLead> {
+	return requestJson<MaskedLead>('/api/intake', {
+		method: 'POST',
+		body: JSON.stringify(payload)
+	});
+}
+
+export async function fetchLeads(params?: {
+	limit?: number;
+	offset?: number;
+	stage?: LeadStage | '';
+}): Promise<LeadsListResponse> {
+	const requestedLimit = params?.limit ?? DEFAULT_CLIENT_PAGE_LIMIT;
+	const boundedLimit = Math.max(1, Math.min(MAX_CLIENT_PAGE_LIMIT, requestedLimit));
+	const offset = Math.max(0, params?.offset ?? 0);
+
+	const qs = new URLSearchParams({
+		limit: String(boundedLimit),
+		offset: String(offset)
+	});
+	if (params?.stage) {
+		qs.set('stage', params.stage);
+	}
+
+	return requestJson<LeadsListResponse>(`/api/leads?${qs.toString()}`);
+}
+
+export async function fetchLeadDetail(leadId: string): Promise<LeadDetailResponse> {
+	return requestJson<LeadDetailResponse>(`/api/leads/${encodeURIComponent(leadId)}`);
+}
+
+export async function updateLeadStage(leadId: string, stage: LeadStage): Promise<MaskedLead> {
+	return requestJson<MaskedLead>(`/api/leads/${encodeURIComponent(leadId)}/stage`, {
+		method: 'PATCH',
+		body: JSON.stringify({ stage })
+	});
+}
+
+export async function assignLeadOwner(leadId: string, ownerId: string): Promise<MaskedLead> {
+	return requestJson<MaskedLead>(`/api/leads/${encodeURIComponent(leadId)}/assign`, {
+		method: 'POST',
+		body: JSON.stringify({ owner_id: ownerId })
+	});
+}
+
+export async function fetchLeadTimeline(leadId: string): Promise<{ items: TimelineInteraction[] }> {
+	return requestJson<{ items: TimelineInteraction[] }>(
+		`/api/leads/${encodeURIComponent(leadId)}/timeline`
+	);
+}
+
+export async function dispatchChannelAction(
+	leadId: string,
+	payload: {
+		channel: Channel;
+		summary: string;
+		idempotency_key: string;
+	}
+): Promise<TimelineInteraction> {
+	return requestJson<TimelineInteraction>(`/api/leads/${encodeURIComponent(leadId)}/actions`, {
+		method: 'POST',
+		body: JSON.stringify(payload)
+	});
+}
+
+export async function fetchManagerAudit(limit = 20): Promise<{ items: AuditEvent[] }> {
+	const bounded = Math.max(1, Math.min(MAX_CLIENT_PAGE_LIMIT, limit));
+	return requestJson<{ items: AuditEvent[] }>(`/api/manager/audit?limit=${bounded}`);
+}
+
+export async function fetchManagerRisk(): Promise<{ items: RiskEvent[] }> {
+	return requestJson<{ items: RiskEvent[] }>('/api/manager/risk');
+}

@@ -1,0 +1,362 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import {
+		ApiClientError,
+		assignLeadOwner,
+		fetchLeads,
+		updateLeadStage
+	} from '$lib/api/client';
+	import LeadListPanel from '$lib/components/LeadListPanel.svelte';
+	import MaskedContactCard from '$lib/components/MaskedContactCard.svelte';
+	import PipelineBoard from '$lib/components/PipelineBoard.svelte';
+	import { SYNTHETIC_STAFF, scopePreviewLeadsForRole } from '$lib/preview/synthetic';
+	import { workspaceUi } from '$lib/stores/workspace.svelte';
+	import {
+		DEFAULT_CLIENT_PAGE_LIMIT,
+		PIPELINE_STAGES,
+		type LeadStage,
+		type MaskedLead
+	} from '$lib/types';
+
+	let leads = $state<MaskedLead[]>([]);
+	let totalInScope = $state(0);
+	let stageFilter = $state<LeadStage | ''>('');
+	let offset = $state(0);
+	let loadingList = $state(false);
+	let listError = $state<string | null>(null);
+
+	let selectedLead = $state<MaskedLead | null>(null);
+	let targetOwnerId = $state('');
+	let assigning = $state(false);
+	let assignFeedback = $state<string | null>(null);
+	let assignError = $state<string | null>(null);
+	let stageFeedback = $state<string | null>(null);
+	let stageError = $state<string | null>(null);
+
+	const teamCounsellors = SYNTHETIC_STAFF.filter((s) => s.role === 'counsellor');
+
+	let stageCounts = $derived(
+		PIPELINE_STAGES.map((stage) => ({
+			label: stage.label,
+			count: leads.filter((l) => l.stage === stage.id).length
+		}))
+	);
+
+	async function loadTeamLeads() {
+		assignFeedback = null;
+		assignError = null;
+		if (workspaceUi.previewMode) {
+			const all = scopePreviewLeadsForRole('team_lead').filter(
+				(l) => !stageFilter || l.stage === stageFilter
+			);
+			totalInScope = all.length;
+			leads = all.slice(offset, offset + DEFAULT_CLIENT_PAGE_LIMIT);
+			listError = null;
+			if (leads[0] && !leads.some((l) => l.id === selectedLead?.id)) {
+				selectedLead = leads[0];
+				targetOwnerId = leads[0].owner_id ?? teamCounsellors[0]?.id ?? '';
+			} else if (leads.length === 0) {
+				selectedLead = null;
+			}
+			return;
+		}
+
+		loadingList = true;
+		listError = null;
+		try {
+			const res = await fetchLeads({
+				limit: DEFAULT_CLIENT_PAGE_LIMIT,
+				offset,
+				stage: stageFilter
+			});
+			leads = res.items;
+			totalInScope = res.total_in_scope;
+			if (res.items[0] && !res.items.some((l) => l.id === selectedLead?.id)) {
+				selectedLead = res.items[0];
+				targetOwnerId = res.items[0].owner_id ?? '';
+			} else if (res.items.length === 0) {
+				selectedLead = null;
+			}
+		} catch (err) {
+			listError =
+				err instanceof ApiClientError
+					? `HTTP ${err.status}: ${err.message}`
+					: 'Unable to load team queue from backend API.';
+			leads = [];
+			totalInScope = 0;
+			selectedLead = null;
+		} finally {
+			loadingList = false;
+		}
+	}
+
+	async function handleAssign(e: SubmitEvent) {
+		e.preventDefault();
+		if (!selectedLead || !targetOwnerId.trim()) {
+			assignError = 'Select or enter a target counsellor UUID.';
+			return;
+		}
+		assignFeedback = null;
+		assignError = null;
+
+		if (workspaceUi.previewMode) {
+			const targetStaff = SYNTHETIC_STAFF.find((s) => s.id === targetOwnerId);
+			if (targetStaff && selectedLead.team_id && targetStaff.team_id !== selectedLead.team_id) {
+				assignError = 'Forbidden: team leads may only assign leads within their own team.';
+				return;
+			}
+			const updated = { ...selectedLead, owner_id: targetOwnerId };
+			selectedLead = updated;
+			leads = leads.map((l) => (l.id === updated.id ? updated : l));
+			assignFeedback = `Preview lead assigned to ${targetStaff?.display_name ?? targetOwnerId}.`;
+			return;
+		}
+
+		assigning = true;
+		try {
+			const updated = await assignLeadOwner(selectedLead.id, targetOwnerId.trim());
+			selectedLead = updated;
+			leads = leads.map((l) => (l.id === updated.id ? updated : l));
+			assignFeedback = `Lead reassigned to owner ${updated.owner_id}.`;
+		} catch (err) {
+			assignError =
+				err instanceof ApiClientError
+					? `HTTP ${err.status}: ${err.message}`
+					: 'Assignment failed.';
+		} finally {
+			assigning = false;
+		}
+	}
+
+	async function handleStageUpdate(nextStage: LeadStage) {
+		if (!selectedLead) return;
+		stageFeedback = null;
+		stageError = null;
+		if (workspaceUi.previewMode) {
+			const updated = { ...selectedLead, stage: nextStage };
+			selectedLead = updated;
+			leads = leads.map((l) => (l.id === updated.id ? updated : l));
+			stageFeedback = `Preview stage updated to '${nextStage}'.`;
+			return;
+		}
+		try {
+			const updated = await updateLeadStage(selectedLead.id, nextStage);
+			selectedLead = updated;
+			leads = leads.map((l) => (l.id === updated.id ? updated : l));
+			stageFeedback = `Stage updated to '${updated.stage}'.`;
+		} catch (err) {
+			stageError =
+				err instanceof ApiClientError
+					? `HTTP ${err.status}: ${err.message}`
+					: 'Stage update failed.';
+		}
+	}
+
+	$effect(() => {
+		workspaceUi.previewMode;
+		loadTeamLeads();
+	});
+
+	onMount(() => {
+		loadTeamLeads();
+	});
+</script>
+
+<div class="team-layout">
+	<section class="card summary-strip" aria-labelledby="team-summary-heading">
+		<div class="summary-head">
+			<div>
+				<h2 id="team-summary-heading">Team Queue Summary</h2>
+				<p class="muted caption">Counts reflect only leads currently loaded in team scope.</p>
+			</div>
+			<button type="button" class="btn btn-secondary" onclick={loadTeamLeads}>Refresh Queue</button>
+		</div>
+		<div class="stage-counts">
+			{#each stageCounts as item}
+				<div class="count-chip">
+					<span class="muted">{item.label}</span>
+					<strong>{item.count}</strong>
+				</div>
+			{/each}
+		</div>
+	</section>
+
+	<div class="workspace-grid">
+		<LeadListPanel
+			{leads}
+			{totalInScope}
+			selectedLeadId={selectedLead?.id ?? null}
+			{stageFilter}
+			limit={DEFAULT_CLIENT_PAGE_LIMIT}
+			{offset}
+			loading={loadingList}
+			errorMessage={listError}
+			onSelectLead={(lead) => {
+				selectedLead = lead;
+				targetOwnerId = lead.owner_id ?? '';
+				assignFeedback = null;
+				assignError = null;
+			}}
+			onFilterChange={(s) => {
+				stageFilter = s;
+				offset = 0;
+				loadTeamLeads();
+			}}
+			onPageChange={(next) => {
+				offset = next;
+				loadTeamLeads();
+			}}
+		/>
+
+		<div class="detail-col">
+			{#if selectedLead}
+				<section class="card" aria-labelledby="assign-heading">
+					<h3 id="assign-heading">Lead Allocation — {selectedLead.display_name}</h3>
+					<p class="muted caption">
+						Team leads may assign leads only to active counsellors within their own team.
+					</p>
+
+					<form class="assign-form" onsubmit={handleAssign}>
+						<div class="field assign-field">
+							<label for="assign-counsellor">Counsellor</label>
+							{#if workspaceUi.previewMode}
+								<select id="assign-counsellor" bind:value={targetOwnerId} disabled={assigning}>
+									{#each teamCounsellors as staff}
+										<option value={staff.id}>{staff.display_name} ({staff.team_name})</option>
+									{/each}
+								</select>
+							{:else}
+								<input
+									id="assign-counsellor"
+									type="text"
+									bind:value={targetOwnerId}
+									placeholder="Target counsellor UUID"
+									disabled={assigning}
+								/>
+							{/if}
+						</div>
+						<button type="submit" class="btn btn-primary" disabled={assigning}>
+							{assigning ? 'Assigning...' : 'Assign Lead'}
+						</button>
+					</form>
+
+					{#if assignFeedback}
+						<p class="alert alert-ok feedback" role="status">{assignFeedback}</p>
+					{/if}
+					{#if assignError}
+						<p class="alert alert-err feedback" role="alert">{assignError}</p>
+					{/if}
+				</section>
+
+				<MaskedContactCard lead={selectedLead} />
+
+				<PipelineBoard
+					currentStage={selectedLead.stage}
+					actorRole="team_lead"
+					statusMessage={stageFeedback}
+					errorMessage={stageError}
+					onUpdateStage={handleStageUpdate}
+				/>
+			{:else}
+				<div class="card empty-panel">
+					<h3>Team Lead Queue</h3>
+					<p class="muted">Select a team lead record from the queue to allocate or review follow-ups.</p>
+				</div>
+			{/if}
+		</div>
+	</div>
+</div>
+
+<style>
+	.team-layout {
+		display: flex;
+		flex-direction: column;
+		gap: 1.25rem;
+	}
+
+	.summary-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 1rem;
+		flex-wrap: wrap;
+	}
+
+	h2 {
+		margin: 0;
+		font-size: 1.15rem;
+	}
+
+	h3 {
+		margin: 0;
+		font-size: 1rem;
+	}
+
+	.caption {
+		margin: 0.2rem 0 0;
+		font-size: 0.8125rem;
+	}
+
+	.stage-counts {
+		margin-top: 0.9rem;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+		gap: 0.55rem;
+	}
+
+	.count-chip {
+		background: var(--surface-subtle);
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		padding: 0.55rem 0.7rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		font-size: 0.78rem;
+	}
+
+	.count-chip strong {
+		font-size: 1.1rem;
+	}
+
+	.workspace-grid {
+		display: grid;
+		grid-template-columns: 340px minmax(0, 1fr);
+		gap: 1.25rem;
+		align-items: start;
+	}
+
+	@media (max-width: 900px) {
+		.workspace-grid {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	.detail-col {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+	}
+
+	.assign-form {
+		margin-top: 0.9rem;
+		display: flex;
+		align-items: flex-end;
+		gap: 0.75rem;
+		flex-wrap: wrap;
+	}
+
+	.assign-field {
+		flex: 1;
+		min-width: 240px;
+	}
+
+	.feedback {
+		margin: 0.75rem 0 0;
+	}
+
+	.empty-panel {
+		padding: 2rem;
+		text-align: center;
+	}
+</style>

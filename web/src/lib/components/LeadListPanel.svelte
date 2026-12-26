@@ -1,0 +1,224 @@
+<script lang="ts">
+	import {
+		MAX_CLIENT_PAGE_LIMIT,
+		PIPELINE_STAGES,
+		type LeadStage,
+		type MaskedLead
+	} from '$lib/types';
+
+	let {
+		leads,
+		totalInScope,
+		selectedLeadId,
+		stageFilter,
+		limit,
+		offset,
+		loading,
+		errorMessage,
+		onSelectLead,
+		onFilterChange,
+		onPageChange
+	}: {
+		leads: MaskedLead[];
+		totalInScope: number;
+		selectedLeadId: string | null;
+		stageFilter: LeadStage | '';
+		limit: number;
+		offset: number;
+		loading: boolean;
+		errorMessage: string | null;
+		onSelectLead: (lead: MaskedLead) => void;
+		onFilterChange: (stage: LeadStage | '') => void;
+		onPageChange: (nextOffset: number) => void;
+	} = $props();
+
+	function stageLabel(stage: LeadStage): string {
+		return PIPELINE_STAGES.find((s) => s.id === stage)?.label ?? stage;
+	}
+</script>
+
+<section class="card list-panel" aria-labelledby="lead-queue-heading">
+	<div class="list-header">
+		<div>
+			<h2 id="lead-queue-heading">Scoped Leads</h2>
+			<p class="muted subtext">
+				Bounded page size ({Math.min(limit, MAX_CLIENT_PAGE_LIMIT)} max 50). No bulk export.
+			</p>
+		</div>
+		<span class="badge">{totalInScope} in scope</span>
+	</div>
+
+	<div class="filter-row">
+		<div class="field filter-field">
+			<label for="stage-filter">Filter by stage</label>
+			<select
+				id="stage-filter"
+				value={stageFilter}
+				onchange={(e) => onFilterChange((e.currentTarget.value as LeadStage | '') ?? '')}
+			>
+				<option value="">All stages</option>
+				{#each PIPELINE_STAGES as s}
+					<option value={s.id}>{s.label}</option>
+				{/each}
+			</select>
+		</div>
+	</div>
+
+	{#if loading}
+		<p class="state-box muted" role="status">Loading scoped masked leads...</p>
+	{:else if errorMessage}
+		<div class="alert alert-err" role="alert">{errorMessage}</div>
+	{:else if leads.length === 0}
+		<p class="state-box muted">No leads match the current scope or filter.</p>
+	{:else}
+		<ul class="lead-list" aria-label="Masked leads list">
+			{#each leads as lead (lead.id)}
+				<li>
+					<button
+						type="button"
+						class={['lead-item', lead.id === selectedLeadId && 'selected']}
+						aria-pressed={lead.id === selectedLeadId}
+						onclick={() => onSelectLead(lead)}
+					>
+						<div class="lead-top">
+							<strong>{lead.display_name}</strong>
+							<span class="badge badge-accent">{stageLabel(lead.stage)}</span>
+						</div>
+						<div class="lead-meta">
+							<span>{lead.programme}</span>
+							<span class="mono">{lead.masked_phone ?? lead.masked_email ?? 'Masked'}</span>
+						</div>
+					</button>
+				</li>
+			{/each}
+		</ul>
+
+		<div class="pagination-row">
+			<button
+				type="button"
+				class="btn btn-secondary"
+				disabled={offset === 0}
+				onclick={() => onPageChange(Math.max(0, offset - limit))}
+			>
+				Previous
+			</button>
+			<span class="muted page-info">
+				Showing {offset + 1}–{Math.min(offset + leads.length, totalInScope)} of {totalInScope}
+			</span>
+			<button
+				type="button"
+				class="btn btn-secondary"
+				disabled={offset + leads.length >= totalInScope}
+				onclick={() => onPageChange(offset + limit)}
+			>
+				Next
+			</button>
+		</div>
+	{/if}
+</section>
+
+<style>
+	h2 {
+		margin: 0;
+		font-size: 1.05rem;
+	}
+
+	.subtext {
+		margin: 0.15rem 0 0;
+		font-size: 0.78rem;
+	}
+
+	.list-panel {
+		display: flex;
+		flex-direction: column;
+		gap: 0.85rem;
+	}
+
+	.list-header {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
+
+	.filter-row {
+		display: flex;
+		gap: 0.75rem;
+	}
+
+	.filter-field {
+		width: 100%;
+	}
+
+	.lead-list {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	.lead-item {
+		width: 100%;
+		text-align: left;
+		background: var(--surface-subtle);
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		padding: 0.7rem 0.8rem;
+		cursor: pointer;
+		font: inherit;
+		color: inherit;
+	}
+
+	.lead-item:hover {
+		border-color: var(--border-strong);
+	}
+
+	.lead-item.selected {
+		background: var(--accent-soft);
+		border-color: var(--accent);
+	}
+
+	.lead-top {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	.lead-meta {
+		display: flex;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin-top: 0.35rem;
+		font-size: 0.8rem;
+		color: var(--text-muted);
+	}
+
+	.mono {
+		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	}
+
+	.state-box {
+		margin: 0;
+		padding: 1rem;
+		text-align: center;
+		border: 1px dashed var(--border-strong);
+		border-radius: 8px;
+		font-size: 0.875rem;
+	}
+
+	.pagination-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding-top: 0.5rem;
+		border-top: 1px solid var(--border);
+	}
+
+	.page-info {
+		font-size: 0.78rem;
+	}
+</style>
