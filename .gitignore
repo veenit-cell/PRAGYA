@@ -1,0 +1,36 @@
+# Secrets & local runtime state (never commit real secrets or local data)
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.crt
+*.p12
+.local/
+pgdata/
+
+# Rust / Cargo
+target/
+**/*.rs.bk
+
+# Node / SvelteKit / Playwright
+node_modules/
+web/.svelte-kit/
+web/build/
+web/.env
+playwright-report/
+test-results/
+
+# Python / ML
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.joblib
+*.pkl
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

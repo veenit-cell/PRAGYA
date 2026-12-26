@@ -1,0 +1,22 @@
+#!/bin/sh
+# Creates separate least-privilege PostgreSQL roles for CRM, Vault, and Audit.
+# Runs automatically during fresh container initialization in /docker-entrypoint-initdb.d.
+set -eu
+
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-EOSQL
+    DO \$\$
+    BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${POSTGRES_CRM_USER}') THEN
+            CREATE ROLE ${POSTGRES_CRM_USER} LOGIN PASSWORD '${POSTGRES_CRM_PASSWORD}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+        END IF;
+
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${POSTGRES_VAULT_USER}') THEN
+            CREATE ROLE ${POSTGRES_VAULT_USER} LOGIN PASSWORD '${POSTGRES_VAULT_PASSWORD}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+        END IF;
+
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${POSTGRES_AUDIT_USER}') THEN
+            CREATE ROLE ${POSTGRES_AUDIT_USER} LOGIN PASSWORD '${POSTGRES_AUDIT_PASSWORD}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+        END IF;
+    END
+    \$\$;
+EOSQL

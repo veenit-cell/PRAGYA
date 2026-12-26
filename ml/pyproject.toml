@@ -1,0 +1,15 @@
+[project]
+name = "pragya-ml"
+version = "0.1.0"
+description = "PRAGYA CRM optional local anomaly detection worker (Phase 6 skeleton)"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+dependencies = [
+    "numpy==2.5.5",
+    "scipy==1.18.1",
+    "scikit-learn==1.10.0",
+    "joblib==1.6.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

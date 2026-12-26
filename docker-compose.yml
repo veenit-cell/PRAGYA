@@ -1,0 +1,111 @@
+services:
+  postgres:
+    image: postgres:16.6-alpine
+    container_name: pragya-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-pragya_crm}
+      POSTGRES_USER: ${POSTGRES_MIGRATOR_USER:-pragya_migrator}
+      POSTGRES_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:?Set POSTGRES_MIGRATOR_PASSWORD in .env}
+      POSTGRES_CRM_USER: ${POSTGRES_CRM_USER:-pragya_crm}
+      POSTGRES_CRM_PASSWORD: ${POSTGRES_CRM_PASSWORD:?Set POSTGRES_CRM_PASSWORD in .env}
+      POSTGRES_VAULT_USER: ${POSTGRES_VAULT_USER:-pragya_vault}
+      POSTGRES_VAULT_PASSWORD: ${POSTGRES_VAULT_PASSWORD:?Set POSTGRES_VAULT_PASSWORD in .env}
+      POSTGRES_AUDIT_USER: ${POSTGRES_AUDIT_USER:-pragya_audit}
+      POSTGRES_AUDIT_PASSWORD: ${POSTGRES_AUDIT_PASSWORD:?Set POSTGRES_AUDIT_PASSWORD in .env}
+    volumes:
+      - ${PRAGYA_PGDATA_PATH:-./.local/pgdata}:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - pragya_internal
+    # No host port mapping: PostgreSQL remains private on pragya_internal.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_MIGRATOR_USER:-pragya_migrator} -d ${POSTGRES_DB:-pragya_crm}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    container_name: pragya-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8080
+      RUST_LOG: ${RUST_LOG:-info,pragya_api=debug}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-172.16.0.0/12,127.0.0.1/32}
+    networks:
+      - pragya_internal
+      - pragya_edge
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: pragya-web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3000
+      ORIGIN: ${ORIGIN:-https://localhost:8443}
+      API_INTERNAL_URL: http://api:8080
+    networks:
+      - pragya_edge
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  caddy:
+    image: caddy:2.8.4-alpine
+    container_name: pragya-caddy
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    ports:
+      - "${PRAGYA_BIND_HOST:-127.0.0.1}:${PRAGYA_HTTP_PORT:-8088}:80"
+      - "${PRAGYA_BIND_HOST:-127.0.0.1}:${PRAGYA_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./.local/caddy_data:/data
+      - ./.local/caddy_config:/config
+    networks:
+      - pragya_edge
+
+  ml:
+    profiles: ["ml"]
+    build:
+      context: ./ml
+      dockerfile: Dockerfile
+    container_name: pragya-ml
+    restart: unless-stopped
+    environment:
+      ML_PORT: ${ML_PORT:-8090}
+      ML_MODEL_VERSION: ${ML_MODEL_VERSION:-untrained-skeleton}
+    networks:
+      - pragya_internal
+
+networks:
+  pragya_internal:
+    driver: bridge
+    internal: true
+  pragya_edge:
+    driver: bridge

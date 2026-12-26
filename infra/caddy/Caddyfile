@@ -1,0 +1,48 @@
+# PRAGYA CRM - Caddy TLS & Access Boundary (Phase 1 Skeleton)
+# Local-only TLS using Caddy's internal CA.
+# Phase 3 will enforce enrolled client certificates (mTLS) on staff routes.
+
+{
+	local_certs
+}
+
+localhost:443 {
+	tls internal
+	# Phase 3 mTLS placeholder (enable once enrolled device CA is generated):
+	# tls internal {
+	# 	client_auth {
+	# 		mode require_and_verify
+	# 		trusted_ca_cert_file /etc/caddy/certs/device-ca.crt
+	# 	}
+	# }
+
+	# Narrowly scoped public intake & provider callbacks (no student read access)
+	handle /intake {
+		reverse_proxy api:8080 {
+			header_up X-Pragya-Boundary "public-ingress"
+		}
+	}
+
+	handle /callbacks/* {
+		reverse_proxy api:8080 {
+			header_up X-Pragya-Boundary "provider-callback"
+		}
+	}
+
+	# Staff API routes
+	handle_path /api/* {
+		reverse_proxy api:8080 {
+			header_up X-Pragya-Boundary "staff-gateway"
+		}
+	}
+
+	# Health endpoint exposed for local verification
+	handle /health {
+		reverse_proxy api:8080
+	}
+
+	# SvelteKit staff workspace
+	handle {
+		reverse_proxy web:3000
+	}
+}
