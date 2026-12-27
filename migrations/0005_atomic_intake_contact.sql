@@ -36,10 +36,18 @@ REVOKE ALL ON FUNCTION public.store_intake_contact(
     uuid, uuid, bytea, bytea, text, bytea, bytea, text, jsonb, integer, timestamptz
 ) FROM PUBLIC;
 
-ALTER FUNCTION public.store_intake_contact(
-    uuid, uuid, bytea, bytea, text, bytea, bytea, text, jsonb, integer, timestamptz
-) OWNER TO pragya_vault;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pragya_vault') THEN
+        ALTER FUNCTION public.store_intake_contact(
+            uuid, uuid, bytea, bytea, text, bytea, bytea, text, jsonb, integer, timestamptz
+        ) OWNER TO pragya_vault;
+    END IF;
 
-GRANT EXECUTE ON FUNCTION public.store_intake_contact(
-    uuid, uuid, bytea, bytea, text, bytea, bytea, text, jsonb, integer, timestamptz
-) TO pragya_crm;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pragya_crm') THEN
+        GRANT EXECUTE ON FUNCTION public.store_intake_contact(
+            uuid, uuid, bytea, bytea, text, bytea, bytea, text, jsonb, integer, timestamptz
+        ) TO pragya_crm;
+    END IF;
+END
+$$;

@@ -1,9 +1,11 @@
 import { validateApiProxyPath } from '#lib/utils/proxy.ts';
 import type { RequestHandler } from './$types';
 
-const API_INTERNAL_URL =
-	(globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
-		?.API_INTERNAL_URL ?? 'http://127.0.0.1:8080';
+const env =
+	(globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
+
+const API_INTERNAL_URL = env.API_INTERNAL_URL ?? 'http://127.0.0.1:8080';
+const API_BYPASS_SECRET = env.API_BYPASS_SECRET ?? '';
 
 async function proxyRequest(
 	method: string,
@@ -35,6 +37,9 @@ async function proxyRequest(
 		const value = request.headers.get(name);
 		if (value) headers.set(name, value);
 	}
+	if (API_BYPASS_SECRET) {
+		headers.set('x-vercel-protection-bypass', API_BYPASS_SECRET);
+	}
 
 	const hasBody = method !== 'GET' && method !== 'HEAD';
 	const body = hasBody ? await request.text() : undefined;
@@ -48,8 +53,19 @@ async function proxyRequest(
 		const responseHeaders = new Headers();
 		const contentType = upstream.headers.get('content-type');
 		if (contentType) responseHeaders.set('content-type', contentType);
-		const setCookie = upstream.headers.get('set-cookie');
-		if (setCookie) responseHeaders.set('set-cookie', setCookie);
+		const setCookies =
+			typeof (upstream.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie ===
+			'function'
+				? (upstream.headers as Headers & { getSetCookie: () => string[] }).getSetCookie()
+				: [];
+		if (setCookies.length > 0) {
+			for (const cookie of setCookies) {
+				responseHeaders.append('set-cookie', cookie);
+			}
+		} else {
+			const setCookie = upstream.headers.get('set-cookie');
+			if (setCookie) responseHeaders.set('set-cookie', setCookie);
+		}
 
 		const text = await upstream.text();
 		return new Response(text, {

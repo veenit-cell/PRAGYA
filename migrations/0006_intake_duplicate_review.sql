@@ -23,5 +23,14 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.intake_contact_matches(uuid, text[]) FROM PUBLIC;
-ALTER FUNCTION public.intake_contact_matches(uuid, text[]) OWNER TO pragya_vault;
-GRANT EXECUTE ON FUNCTION public.intake_contact_matches(uuid, text[]) TO pragya_crm;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pragya_vault') THEN
+        ALTER FUNCTION public.intake_contact_matches(uuid, text[]) OWNER TO pragya_vault;
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pragya_crm') THEN
+        GRANT EXECUTE ON FUNCTION public.intake_contact_matches(uuid, text[]) TO pragya_crm;
+    END IF;
+END
+$$;
