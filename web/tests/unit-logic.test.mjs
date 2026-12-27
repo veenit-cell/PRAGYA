@@ -40,6 +40,26 @@ import { resolveAuditLedgerDisplay } from '../src/lib/utils/auditState.ts';
 import { validateApiProxyPath } from '../src/lib/utils/proxy.ts';
 import { eligibleTeamCounsellors } from '../src/lib/utils/teamScope.ts';
 import { resolveClientIp } from '../src/lib/utils/clientIp.ts';
+import { POST as proxyPost } from '../src/routes/api/[...path]/+server.ts';
+
+test('API proxy preserves bodyless 204, 205, and 304 upstream responses', async () => {
+	const path = 'leads/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/tasks/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/complete';
+	for (const status of [204, 205, 304]) {
+		const response = await proxyPost({
+			params: { path },
+			url: new URL(`https://pragya.test/api/${path}`),
+			request: new Request(`https://pragya.test/api/${path}`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: '{}'
+			}),
+			fetch: async () => new Response(null, { status }),
+			getClientAddress: () => '127.0.0.1'
+		});
+		assert.equal(response.status, status);
+		assert.equal(await response.text(), '');
+	}
+});
 
 test('client IP resolution trusts Vercel address headers and falls back safely', () => {
 	const socketAddress = () => '127.0.0.1';

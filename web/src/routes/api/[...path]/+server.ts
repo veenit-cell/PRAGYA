@@ -96,7 +96,8 @@ async function proxyRequest(
 		}
 
 		const text = await upstream.text();
-		return new Response(text, {
+		const responseBody = [204, 205, 304].includes(upstream.status) ? null : text;
+		return new Response(responseBody, {
 			status: upstream.status,
 			headers: responseHeaders
 		});
