@@ -156,6 +156,11 @@ WHERE id = '20260003-0000-0000-0000-000000000001';
         ) == "Tampered Synthetic Sentinel"
         # Restore lead name, then tamper student_pii.match_tokens and assert rejection without mutation.
         safe_name = original_name.replace("'", "''")
+        original_tokens = query(
+            docker,
+            container,
+            "SELECT match_tokens::text FROM student_pii WHERE lead_id = '20260003-0000-0000-0000-000000000001';",
+        ).replace("'", "''")
         query(docker, container, f"""
 UPDATE leads SET display_name = '{safe_name}'
 WHERE id = '20260003-0000-0000-0000-000000000001';
@@ -174,9 +179,29 @@ WHERE lead_id = '20260003-0000-0000-0000-000000000001';
             container,
             "SELECT jsonb_array_length(match_tokens) FROM student_pii WHERE lead_id = '20260003-0000-0000-0000-000000000001';",
         ) == "0"
+        # Restore match_tokens, then tamper synthetic user password_hash and assert rejection without mutation.
+        query(docker, container, f"""
+UPDATE student_pii SET match_tokens = '{original_tokens}'::jsonb
+WHERE lead_id = '20260003-0000-0000-0000-000000000001';
+UPDATE users SET password_hash = '$argon2id$v=19$m=19456,t=2,p=1$TAMPERED_HASH'
+WHERE id = '20260002-0000-0000-0000-000000000001';
+""")
+        tampered_pw_reject = call(
+            base + ["run", "--rm", "--no-deps", "--env-from-file",
+                    str(directory / "demo.env"), "api", "pragya-api", "--seed-demo"],
+            check=False,
+        )
+        assert tampered_pw_reject.returncode != 0
+        assert "unmodified 12-lead synthetic demo fixture" in tampered_pw_reject.stderr
+        assert query(
+            docker,
+            container,
+            "SELECT password_hash FROM users WHERE id = '20260002-0000-0000-0000-000000000001';",
+        ) == "$argon2id$v=19$m=19456,t=2,p=1$TAMPERED_HASH"
         result = {"project": project, "counts": counts, "invalid_rows": int(invalid),
                   "logical_leads_sha256": digest, "separation_rejections": 3,
-                  "tampered_sentinel_rejected": True, "tampered_match_tokens_rejected": True}
+                  "tampered_sentinel_rejected": True, "tampered_match_tokens_rejected": True,
+                  "tampered_password_hash_rejected": True}
         (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         return result
     finally:

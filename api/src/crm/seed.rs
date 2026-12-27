@@ -16,6 +16,7 @@ use crate::{
 pub const TENANT_ID: Uuid = Uuid::from_u128(0x2026_0000_0000_0000_0000_0000_0000_0001);
 pub const TENANT_SLUG: &str = "nova-2026";
 pub const TENANT_NAME: &str = "NOVA 2026 Synthetic Admissions";
+const SEED_DISABLED_PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$SEED_DISABLED_LOGIN";
 
 pub const TEAM_NORTH_ID: Uuid = Uuid::from_u128(0x2026_0001_0000_0000_0000_0000_0000_0001);
 pub const TEAM_SOUTH_ID: Uuid = Uuid::from_u128(0x2026_0001_0000_0000_0000_0000_0000_0002);
@@ -311,7 +312,6 @@ pub async fn seed_postgres(pool: &PgPool, vault: &VaultCrypto) -> Result<(), sql
 
     for user in seed_users() {
         // Placeholder non-login hash for synthetic seed (real password hashes added in Phase 3)
-        let placeholder_hash = "$argon2id$v=19$m=19456,t=2,p=1$SEED_DISABLED_LOGIN";
         sqlx::query(
             "INSERT INTO users (id, tenant_id, team_id, email, display_name, role, password_hash, active)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -323,7 +323,7 @@ pub async fn seed_postgres(pool: &PgPool, vault: &VaultCrypto) -> Result<(), sql
         .bind(user.email)
         .bind(user.display_name)
         .bind(user.role.as_str())
-        .bind(placeholder_hash)
+        .bind(SEED_DISABLED_PASSWORD_HASH)
         .bind(user.active)
         .execute(&mut *tx)
         .await?;
@@ -428,6 +428,7 @@ pub struct DemoUserRow {
     pub email: String,
     pub display_name: String,
     pub role: String,
+    pub password_hash: String,
     pub active: bool,
 }
 
@@ -511,6 +512,7 @@ pub fn expected_demo_snapshot(vault: &VaultCrypto) -> DemoDatabaseSnapshot {
             email: user.email.to_string(),
             display_name: user.display_name.to_string(),
             role: user.role.as_str().to_string(),
+            password_hash: SEED_DISABLED_PASSWORD_HASH.to_string(),
             active: user.active,
         })
         .collect();
@@ -732,19 +734,20 @@ pub async fn verify_demo_database_before_seed(
         .map(|(id, name)| DemoTeamRow { id, name })
         .collect();
 
-    let users = sqlx::query_as::<_, (Uuid, Option<Uuid>, String, String, String, bool)>(
-        "SELECT id, team_id, email, display_name, role, active FROM users ORDER BY id",
+    let users = sqlx::query_as::<_, (Uuid, Option<Uuid>, String, String, String, String, bool)>(
+        "SELECT id, team_id, email, display_name, role, password_hash, active FROM users ORDER BY id",
     )
     .fetch_all(&mut *tx)
     .await
     .map_err(|_| "demo database requires applied migrations".to_string())?
     .into_iter()
-    .map(|(id, team_id, email, display_name, role, active)| DemoUserRow {
+    .map(|(id, team_id, email, display_name, role, password_hash, active)| DemoUserRow {
         id,
         team_id,
         email,
         display_name,
         role,
+        password_hash,
         active,
     })
     .collect();
@@ -924,6 +927,11 @@ mod demo_fixture_tests {
         let mut tampered_key_version = expected_demo_snapshot(&vault);
         tampered_key_version.student_pii[0].key_version = 99;
         assert!(validate_demo_snapshot(&tampered_key_version, &vault).is_err());
+
+        let mut tampered_password_hash = expected_demo_snapshot(&vault);
+        tampered_password_hash.users[0].password_hash =
+            "$argon2id$v=19$m=19456,t=2,p=1$TAMPERED_HASH".to_string();
+        assert!(validate_demo_snapshot(&tampered_password_hash, &vault).is_err());
 
         let wrong_key_vault = VaultCrypto::new([0x99; 32], [0x42; 32], 1);
         assert!(validate_demo_snapshot(&expected_demo_snapshot(&vault), &wrong_key_vault).is_err());
