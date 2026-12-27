@@ -1,1 +1,12 @@
 *.sh text eol=lf
+# SQLx checksums use migration bytes. These migrations were applied with LF bytes.
+api/migrations/0007_auth_rate_limits.sql text eol=lf
+api/migrations/0008_session_read_budgets.sql text eol=lf
+api/migrations/0009_restrict_audit_role.sql text eol=lf
+api/migrations/0010_live_session_telemetry.sql text eol=lf
+api/migrations/0011_audit_session_telemetry_read.sql text eol=lf
+migrations/0007_auth_rate_limits.sql text eol=lf
+migrations/0008_session_read_budgets.sql text eol=lf
+migrations/0009_restrict_audit_role.sql text eol=lf
+migrations/0010_live_session_telemetry.sql text eol=lf
+migrations/0011_audit_session_telemetry_read.sql text eol=lf
