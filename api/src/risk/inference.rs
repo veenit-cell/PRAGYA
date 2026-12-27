@@ -55,10 +55,15 @@ pub enum InferenceError {
 /// Scores a completed window. Normal windows produce no event.
 /// The score is the count of triggered rules, never a probability.
 pub fn score_window(window: &SessionWindow) -> Result<Option<AdvisoryRisk>, InferenceError> {
-    if window.window_ended_at - window.window_started_at != chrono::Duration::minutes(15)
+    if window
+        .window_ended_at
+        .timestamp()
+        .saturating_sub(window.window_started_at.timestamp())
+        != 15 * 60
         || window.window_started_at.minute() % 15 != 0
         || window.window_started_at.second() != 0
         || window.window_started_at.nanosecond() != 0
+        || window.window_ended_at.nanosecond() != 0
     {
         return Err(InferenceError::InvalidWindow);
     }
