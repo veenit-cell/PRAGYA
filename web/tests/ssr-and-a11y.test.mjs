@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
 
@@ -75,4 +76,67 @@ test('all 5 SSR routes render accessible landmarks and proxy returns structured 
 	assert.equal(leadsRes.status, 503);
 	const leadsJson = await leadsRes.json();
 	assert.equal(leadsJson.error, 'api_unavailable');
+
+	// Verify Svelte proxy traversal/route-allowlist enforcement (AD-04)
+	const traversalRes = await fetch(`${BASE_URL}/api/leads/..%2F..%2Fetc%2Fpasswd`);
+	assert.equal(traversalRes.status, 400);
+	const traversalJson = await traversalRes.json();
+	assert.equal(traversalJson.error, 'invalid_api_path');
+
+	const unknownRes = await fetch(`${BASE_URL}/api/admin/export`);
+	assert.equal(unknownRes.status, 404);
+	const unknownJson = await unknownRes.json();
+	assert.equal(unknownJson.error, 'unknown_api_route');
+});
+
+test('Svelte proxy strips spoofed identity/network headers while forwarding cookie and x-csrf-token', async (t) => {
+	let capturedHeaders = null;
+	const upstream = http.createServer((req, res) => {
+		capturedHeaders = req.headers;
+		res.writeHead(200, { 'content-type': 'application/json' });
+		res.end(JSON.stringify({ items: [], limit: 20, offset: 0, total_in_scope: 0 }));
+	});
+	await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+	const upstreamAddr = upstream.address();
+	const upstreamPort = typeof upstreamAddr === 'object' && upstreamAddr ? upstreamAddr.port : 0;
+
+	const proxyPort = 4180;
+	const proxyBase = `http://127.0.0.1:${proxyPort}`;
+	const child = spawn(process.execPath, ['build/index.js'], {
+		cwd: WEB_ROOT,
+		env: {
+			...process.env,
+			HOST: '127.0.0.1',
+			PORT: String(proxyPort),
+			ORIGIN: proxyBase,
+			API_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`
+		},
+		stdio: 'ignore'
+	});
+
+	t.after(() => {
+		if (!child.killed) child.kill();
+		upstream.close();
+	});
+
+	await waitForServer(`${proxyBase}/`);
+
+	const res = await fetch(`${proxyBase}/api/leads?limit=20`, {
+		headers: {
+			cookie: 'pragya_session=tok-123',
+			'x-csrf-token': 'csrf-xyz',
+			'x-forwarded-for': '10.99.99.99',
+			'x-pragya-role': 'manager',
+			'x-client-cert': 'spoofed-cert',
+			authorization: 'Bearer spoofed'
+		}
+	});
+	assert.equal(res.status, 200);
+	assert.ok(capturedHeaders);
+	assert.equal(capturedHeaders.cookie, 'pragya_session=tok-123');
+	assert.equal(capturedHeaders['x-csrf-token'], 'csrf-xyz');
+	assert.equal(capturedHeaders['x-forwarded-for'], undefined);
+	assert.equal(capturedHeaders['x-pragya-role'], undefined);
+	assert.equal(capturedHeaders['x-client-cert'], undefined);
+	assert.equal(capturedHeaders.authorization, undefined);
 });

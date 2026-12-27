@@ -97,7 +97,7 @@
 	}
 </script>
 
-<section class="card" aria-labelledby="timeline-heading">
+<section id="comms-section" class="card" aria-labelledby="timeline-heading">
 	<div class="timeline-header">
 		<div>
 			<h3 id="timeline-heading">Unified Seven-Channel Timeline &amp; Composer</h3>
@@ -356,13 +356,13 @@
 
 	.composer {
 		margin-top: 0.9rem;
-		padding: 0.95rem;
-		border-radius: 8px;
-		background: var(--surface-subtle);
+		padding: 1rem;
+		border-radius: 12px;
+		background: var(--bg);
 		border: 1px solid var(--border);
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
+		gap: 0.85rem;
 	}
 
 	.selector-label {
@@ -380,21 +380,22 @@
 
 	.channel-pill {
 		text-align: left;
-		background: var(--surface);
+		background: var(--card);
 		border: 1px solid var(--border);
-		border-radius: 8px;
-		padding: 0.5rem 0.6rem;
+		border-radius: 12px;
+		padding: 0.6rem 0.7rem;
 		cursor: pointer;
 		font: inherit;
 		color: inherit;
 		display: flex;
 		flex-direction: column;
 		gap: 0.3rem;
+		transition: border-color 0.15s ease, background-color 0.15s ease;
 	}
 
 	.channel-pill.active {
-		border-color: var(--accent);
-		background: var(--accent-soft);
+		border-color: var(--primary);
+		background: var(--primary-soft);
 	}
 
 	.channel-pill.unavailable {
@@ -464,18 +465,18 @@
 
 	.timeline-item {
 		border: 1px solid var(--border);
-		border-left: 4px solid var(--border-strong);
-		border-radius: 8px;
-		padding: 0.75rem 0.85rem;
-		background: var(--surface);
+		border-left: 3px solid var(--border-strong);
+		border-radius: 12px;
+		padding: 0.8rem 0.9rem;
+		background: var(--card);
 	}
 
 	.timeline-item.dir-inbound {
-		border-left-color: var(--ok);
+		border-left-color: var(--success);
 	}
 
 	.timeline-item.dir-outbound {
-		border-left-color: var(--accent);
+		border-left-color: var(--primary);
 	}
 
 	.item-head {

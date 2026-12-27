@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
+import { SYNTHETIC_LEADS } from '../src/lib/preview/synthetic.ts';
+
 const WEB_SRC = path.resolve(import.meta.dirname, '..', 'src');
 
 function collectFiles(dir) {
@@ -16,19 +18,13 @@ function collectFiles(dir) {
 }
 
 test('synthetic preview fixtures contain only masked phone and email values', () => {
-	const syntheticPath = path.join(WEB_SRC, 'lib', 'preview', 'synthetic.ts');
-	const text = fs.readFileSync(syntheticPath, 'utf8');
-
-	const phones = [...text.matchAll(/masked_phone:\s*'([^']+)'/g)].map((m) => m[1]);
-	const emails = [...text.matchAll(/masked_email:\s*'([^']+)'/g)].map((m) => m[1]);
-
-	assert.ok(phones.length > 0);
-	assert.ok(emails.length > 0);
-	for (const p of phones) {
-		assert.ok(p.includes('******'), `Expected masked phone, got ${p}`);
-	}
-	for (const e of emails) {
-		assert.ok(e.includes('***@example.'), `Expected masked synthetic email, got ${e}`);
+	assert.equal(SYNTHETIC_LEADS.length, 50);
+	for (const lead of SYNTHETIC_LEADS) {
+		assert.ok(lead.masked_phone && lead.masked_phone.includes('******'), `Expected masked phone for ${lead.id}, got ${lead.masked_phone}`);
+		assert.ok(
+			lead.masked_email && lead.masked_email.includes('***@example.'),
+			`Expected masked synthetic email for ${lead.id}, got ${lead.masked_email}`
+		);
 	}
 });
 
@@ -73,7 +69,7 @@ test('design system includes reduced-motion rule and core state/table components
 	assert.ok(fs.existsSync(path.join(WEB_SRC, 'lib', 'components', 'DataTable.svelte')));
 });
 
-test('OpenAPI contract enums and masked fixture match frontend contract', () => {
+test('OpenAPI 0.1.0 enums and masked fixture match frontend contract', () => {
 	const repoRoot = path.resolve(WEB_SRC, '..', '..');
 	const openapi = JSON.parse(
 		fs.readFileSync(path.join(repoRoot, 'contracts', 'openapi.json'), 'utf8')
@@ -124,8 +120,17 @@ test('Phase 3 UI implements session denial/expiry states, CSRF header support, a
 
 	assert.ok(clientText.includes('x-csrf-token'));
 	assert.ok(clientText.includes("credentials: 'same-origin'"));
+	assert.ok(clientText.includes('createLeadTask'));
+	assert.ok(clientText.includes('completeLeadTask'));
+	assert.ok(clientText.includes('clearDuplicateReview'));
 	assert.ok(layoutText.includes('Staff session expired:'));
 	assert.ok(managerText.includes('Enrolled office device status'));
+
+	const webRoot = path.resolve(WEB_SRC, '..');
+	const dockerfileText = fs.readFileSync(path.join(webRoot, 'Dockerfile'), 'utf8');
+	const proxyText = fs.readFileSync(path.join(WEB_SRC, 'routes', 'api', '[...path]', '+server.ts'), 'utf8');
+	assert.ok(dockerfileText.includes('npm ci'));
+	assert.ok(proxyText.includes('validateApiProxyPath'));
 });
 
 test('Phase 4 UI provides 7-channel selector, consent availability, filters, retry, and walk-in controls', () => {

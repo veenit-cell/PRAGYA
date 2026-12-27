@@ -12,9 +12,9 @@
 	import StatusState from '#lib/components/StatusState.svelte';
 	import {
 		SYNTHETIC_AUDIT_EVENTS,
+		SYNTHETIC_DEMO_SCENARIOS,
 		SYNTHETIC_DEVICES,
-		SYNTHETIC_RISK_EVENTS,
-		scopePreviewLeadsForRole
+		formatOwnerLabel
 	} from '#lib/preview/synthetic.ts';
 	import { workspaceUi } from '#lib/stores/workspace.svelte.ts';
 	import {
@@ -22,9 +22,14 @@
 		type AuditEvent,
 		type DeviceRecord,
 		type MaskedLead,
+		type RiskDispositionUpdateValue,
 		type RiskEvaluationSummary,
 		type RiskEvent
 	} from '#lib/types.ts';
+	import {
+		isAccessDenialMessage,
+		resolveAuditLedgerDisplay
+	} from '#lib/utils/auditState.ts';
 
 	let leads = $state<MaskedLead[]>([]);
 	let totalLeads = $state<number | null>(null);
@@ -43,28 +48,43 @@
 	let loading = $state(false);
 
 	function isAccessDenial(msg: string | null): boolean {
-		return Boolean(msg && (msg.startsWith('HTTP 401:') || msg.startsWith('HTTP 403:')));
+		return isAccessDenialMessage(msg);
 	}
 
 	let funnelCounts = $derived(
-		PIPELINE_STAGES.map((s) => ({
-			id: s.id,
-			label: s.label,
-			count: leads.filter((l) => l.stage === s.id).length
-		}))
+		workspaceUi.previewMode
+			? workspaceUi.previewDashboardMetrics.funnel.map((f) => ({
+					id: f.stage,
+					label: f.label,
+					count: f.count
+				}))
+			: PIPELINE_STAGES.map((s) => ({
+					id: s.id,
+					label: s.label,
+					count: leads.filter((l) => l.stage === s.id).length
+				}))
+	);
+
+	let activeAuditSlice = $derived(auditEvents.slice(0, 50));
+	let auditDisplay = $derived(
+		resolveAuditLedgerDisplay({
+			loading,
+			auditError,
+			eventCount: auditEvents.length
+		})
 	);
 
 	async function loadManagerWorkspace() {
 		dispositionFeedback = null;
 		dispositionError = null;
 		if (workspaceUi.previewMode) {
-			leads = scopePreviewLeadsForRole('manager', workspaceUi.previewCreatedLeads);
+			leads = workspaceUi.allPreviewLeads;
 			totalLeads = leads.length;
 			leadsError = null;
 			devices = SYNTHETIC_DEVICES;
 			auditEvents = SYNTHETIC_AUDIT_EVENTS;
 			auditError = null;
-			riskEvents = SYNTHETIC_RISK_EVENTS;
+			riskEvents = workspaceUi.previewRiskEvents;
 			riskEvaluation = null;
 			riskError = null;
 			return;
@@ -135,11 +155,12 @@
 		loading = false;
 	}
 
-	async function handleRiskDisposition(id: string, disposition: RiskEvent['disposition']) {
+	async function handleRiskDisposition(id: string, disposition: RiskDispositionUpdateValue) {
 		dispositionFeedback = null;
 		dispositionError = null;
 		if (workspaceUi.previewMode) {
-			riskEvents = riskEvents.map((r) => (r.id === id ? { ...r, disposition } : r));
+			workspaceUi.updatePreviewRiskDisposition(id, disposition);
+			riskEvents = workspaceUi.previewRiskEvents;
 			dispositionFeedback = `Preview alert marked '${disposition}'.`;
 			return;
 		}
@@ -170,6 +191,69 @@
 </script>
 
 <div class="manager-stack">
+	{#if workspaceUi.previewMode}
+		<section class="card" aria-labelledby="demo-kpis-heading">
+			<div class="section-head">
+				<div>
+					<h2 id="demo-kpis-heading">Calculated Preview Intelligence</h2>
+					<p class="muted caption">
+						Metrics computed dynamically from active `demo_master.json` preview records using
+						documented formulas (as of {workspaceUi.previewDashboardMetrics.reference_date}).
+					</p>
+				</div>
+				<span class="badge badge-warn">Simulated Preview Formulas</span>
+			</div>
+			<div class="kpi-grid-mgr">
+				<div class="funnel-cell">
+					<span class="muted">Total Leads</span>
+					<strong>{workspaceUi.previewDashboardMetrics.total_leads}</strong>
+					<span class="small-muted">New today: {workspaceUi.previewDashboardMetrics.new_leads_today}</span>
+				</div>
+				<div class="funnel-cell">
+					<span class="muted">Conversion Rate</span>
+					<strong>{(workspaceUi.previewDashboardMetrics.conversion_rate * 100).toFixed(1)}%</strong>
+					<span class="small-muted">{workspaceUi.previewDashboardMetrics.converted} enrolled</span>
+				</div>
+				<div class="funnel-cell">
+					<span class="muted">Pending / Overdue Tasks</span>
+					<strong>{workspaceUi.previewDashboardMetrics.pending_follow_ups} / {workspaceUi.previewDashboardMetrics.overdue_follow_ups}</strong>
+					<span class="small-muted">Contacted: {workspaceUi.previewDashboardMetrics.contacted_leads}</span>
+				</div>
+				<div class="funnel-cell">
+					<span class="muted">Avg Response Time</span>
+					<strong>{workspaceUi.previewDashboardMetrics.avg_response_time_hours}h</strong>
+					<span class="small-muted">Device compliance: {(workspaceUi.previewDashboardMetrics.device_compliance * 100).toFixed(1)}%</span>
+				</div>
+				<div class="funnel-cell">
+					<span class="muted">Open Security Alerts</span>
+					<strong>{workspaceUi.previewDashboardMetrics.security_alerts_open}</strong>
+					<span class="small-muted">Scenarios: {SYNTHETIC_DEMO_SCENARIOS.length}</span>
+				</div>
+			</div>
+
+			<details class="scenarios-box">
+				<summary>Demo Walkthrough Scenarios ({SYNTHETIC_DEMO_SCENARIOS.length})</summary>
+				<div class="scenarios-grid">
+					{#each SYNTHETIC_DEMO_SCENARIOS as sc (sc.id)}
+						<div class="scenario-card">
+							<div class="scenario-top">
+								<strong>{sc.id}: {sc.title}</strong>
+								{#if sc.lead_id}
+									<span class="badge">{sc.lead_id}</span>
+								{/if}
+							</div>
+							<ul>
+								{#each sc.steps as step}
+									<li class="small-muted">{step}</li>
+								{/each}
+							</ul>
+						</div>
+					{/each}
+				</div>
+			</details>
+		</section>
+	{/if}
+
 	<section class="card" aria-labelledby="funnel-heading">
 		<div class="section-head">
 			<div>
@@ -184,11 +268,14 @@
 			</button>
 		</div>
 
-		{#if leadsError}
+		{#if loading}
+			<StatusState kind="loading" message="Loading aggregate admissions funnel..." />
+		{:else if leadsError}
 			<StatusState
 				kind={isAccessDenial(leadsError) ? 'denied' : 'error'}
 				title={isAccessDenial(leadsError) ? 'Manager Access Restricted' : 'Unable to Load Funnel'}
 				message={leadsError}
+				onRetry={loadManagerWorkspace}
 			/>
 		{:else}
 			<div class="funnel-grid">
@@ -202,72 +289,137 @@
 		{/if}
 	</section>
 
-	<div class="two-col">
-		<section class="card" aria-labelledby="devices-heading">
+	<section class="card" aria-labelledby="devices-heading">
+		<div class="section-head">
+			<div>
+				<h2 id="devices-heading">Enrolled Device Approvals</h2>
+				<p class="muted caption">
+					Office device certificates require manager enrollment and revocation control.
+				</p>
+			</div>
+			<span class={['badge', workspaceUi.previewMode ? 'badge-accent' : 'badge-warn']}>
+				{workspaceUi.previewMode ? 'Preview Fixtures' : 'Phase 3 Backend'}
+			</span>
+		</div>
+		{#if devices.length > 0}
+			<DataTable
+				caption="Enrolled office device status"
+				columns={[
+					{ key: 'device_label', label: 'Device' },
+					{ key: 'certificate_fingerprint', label: 'Cert Fingerprint', mono: true },
+					{ key: 'status', label: 'Status' }
+				]}
+				rows={devices.map((d) => ({
+					device_label: d.device_label,
+					certificate_fingerprint: d.certificate_fingerprint,
+					status: d.status
+				}))}
+			/>
+		{:else}
+			<StatusState
+				kind="empty"
+				title="Live Device Registry Pending"
+				message="Device enrollment and revocation API endpoints are scheduled in Phase 3 alongside Caddy mTLS enforcement. Toggle UI Preview to inspect the device table layout."
+			/>
+		{/if}
+	</section>
+
+	{#if workspaceUi.previewMode}
+		<section class="card" aria-labelledby="incidents-heading">
 			<div class="section-head">
 				<div>
-					<h2 id="devices-heading">Enrolled Device Approvals</h2>
+					<h2 id="incidents-heading">Security Incidents Preview ({workspaceUi.previewIncidents.length})</h2>
 					<p class="muted caption">
-						Office device certificates require manager enrollment and revocation control.
+						Simulated access-boundary incidents and device denials (`demo_master.json`). Never
+						represents production enforcement.
 					</p>
 				</div>
-				<span class={['badge', workspaceUi.previewMode ? 'badge-accent' : 'badge-warn']}>
-					{workspaceUi.previewMode ? 'Preview Fixtures' : 'Phase 3 Backend'}
-				</span>
+				<span class="badge badge-warn">Simulated Security Scenarios</span>
 			</div>
-			{#if devices.length > 0}
-				<DataTable
-					caption="Enrolled office device status"
-					columns={[
-						{ key: 'device_label', label: 'Device' },
-						{ key: 'certificate_fingerprint', label: 'Cert Fingerprint', mono: true },
-						{ key: 'status', label: 'Status' }
-					]}
-					rows={devices.map((d) => ({
-						device_label: d.device_label,
-						certificate_fingerprint: d.certificate_fingerprint,
-						status: d.status
-					}))}
-				/>
-			{:else}
-				<StatusState
-					kind="empty"
-					title="Live Device Registry Pending"
-					message="Device enrollment and revocation API endpoints are scheduled in Phase 3 alongside Caddy mTLS enforcement. Toggle UI Preview to inspect the device table layout."
-				/>
-			{/if}
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>ID</th>
+							<th>Type</th>
+							<th>Severity</th>
+							<th>Actor / Device</th>
+							<th>Status</th>
+							<th>Action</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each workspaceUi.previewIncidents as inc (inc.id)}
+							<tr>
+								<td class="mono">{inc.id}</td>
+								<td>{inc.type.replaceAll('_', ' ')}</td>
+								<td>
+									<span class={['badge', inc.severity === 'high' ? 'badge-err' : inc.severity === 'medium' ? 'badge-warn' : '']}>
+										{inc.severity}
+									</span>
+								</td>
+								<td>{formatOwnerLabel(inc.user_id)} · <span class="mono">{inc.device_id}</span></td>
+								<td>
+									<span class={['badge', inc.status === 'resolved_demo' ? 'badge-ok' : 'badge-warn']}>
+										{inc.status}
+									</span>
+								</td>
+								<td>
+									<button
+										type="button"
+										class="btn btn-secondary btn-sm"
+										onclick={() =>
+											workspaceUi.updatePreviewIncidentStatus(
+												inc.id,
+												inc.status === 'resolved_demo' ? 'open' : 'resolved_demo'
+											)}
+									>
+										{inc.status === 'resolved_demo' ? 'Reopen Demo' : 'Resolve Demo'}
+									</button>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
 		</section>
+	{/if}
 
-		<RiskReviewPanel
-			events={riskEvents}
-			evaluation={riskEvaluation}
-			errorMessage={riskError}
-			previewMode={workspaceUi.previewMode}
-			updatingId={updatingRiskId}
-			{dispositionFeedback}
-			{dispositionError}
-			onChangeDisposition={handleRiskDisposition}
-		/>
-	</div>
+	<RiskReviewPanel
+		events={riskEvents}
+		evaluation={riskEvaluation}
+		{loading}
+		errorMessage={riskError}
+		previewMode={workspaceUi.previewMode}
+		updatingId={updatingRiskId}
+		{dispositionFeedback}
+		{dispositionError}
+		onChangeDisposition={handleRiskDisposition}
+		onRetry={loadManagerWorkspace}
+	/>
 
 	<section class="card" aria-labelledby="audit-heading">
 		<div class="section-head">
 			<div>
-				<h2 id="audit-heading">Record-Level Audit Ledger</h2>
+				<h2 id="audit-heading">Record-Level Audit Ledger ({auditEvents.length})</h2>
 				<p class="muted caption">
-					Every masked lead view, allow/deny policy check, and hash-chained event is recorded.
+					Every masked lead view, allow/deny policy check, and hash-chained event is recorded
+					{auditEvents.length > 50 ? ' (showing latest 50 rows).' : '.'}
 				</p>
 			</div>
 		</div>
 
-		{#if auditError}
+		{#if auditDisplay.kind === 'loading'}
+			<StatusState kind="loading" message={auditDisplay.message} />
+		{:else if auditDisplay.kind === 'denied' || auditDisplay.kind === 'error'}
 			<StatusState
-				kind={isAccessDenial(auditError) ? 'denied' : 'empty'}
-				title={isAccessDenial(auditError) ? 'Audit Access Restricted' : 'Audit Ledger Status'}
-				message={auditError}
+				kind={auditDisplay.kind}
+				title={auditDisplay.title}
+				message={auditDisplay.message}
+				onRetry={loadManagerWorkspace}
 			/>
-		{:else if auditEvents.length === 0}
-			<p class="muted empty-box">No audit events returned.</p>
+		{:else if auditDisplay.kind === 'empty'}
+			<StatusState kind="empty" message={auditDisplay.message} />
 		{:else}
 			<div class="table-wrap">
 				<table>
@@ -281,7 +433,7 @@
 						</tr>
 					</thead>
 					<tbody>
-						{#each auditEvents as ev (ev.id)}
+						{#each activeAuditSlice as ev (ev.id)}
 							<tr>
 								<td>{new Date(ev.timestamp).toLocaleString()}</td>
 								<td class="mono">{ev.action}</td>
@@ -314,18 +466,6 @@
 		gap: 1.25rem;
 	}
 
-	.two-col {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 1.25rem;
-	}
-
-	@media (max-width: 900px) {
-		.two-col {
-			grid-template-columns: 1fr;
-		}
-	}
-
 	.section-head {
 		display: flex;
 		justify-content: space-between;
@@ -351,48 +491,115 @@
 		gap: 0.6rem;
 	}
 
+	.kpi-grid-mgr {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+		gap: 0.75rem;
+	}
+
+	.btn-sm {
+		min-height: 32px;
+		padding: 0 0.65rem;
+		font-size: 12px;
+	}
+
+	.scenarios-box {
+		margin-top: 0.9rem;
+		padding-top: 0.85rem;
+		border-top: 1px solid var(--border);
+	}
+
+	.scenarios-box summary {
+		cursor: pointer;
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--primary);
+	}
+
+	.scenarios-grid {
+		margin-top: 0.75rem;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+		gap: 0.65rem;
+	}
+
+	.scenario-card {
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: var(--bg);
+		padding: 0.65rem 0.75rem;
+	}
+
+	.scenario-top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.4rem;
+		font-size: 13px;
+	}
+
+	.scenario-card ul {
+		margin: 0.4rem 0 0;
+		padding-left: 1rem;
+	}
+
 	.funnel-cell {
 		border: 1px solid var(--border);
-		border-radius: 8px;
-		padding: 0.65rem 0.75rem;
-		background: var(--surface-subtle);
+		border-radius: 12px;
+		padding: 0.75rem 0.85rem;
+		background: var(--bg);
 		display: flex;
 		flex-direction: column;
-		gap: 0.2rem;
-		font-size: 0.8rem;
+		gap: 0.25rem;
+		font-size: 12px;
 	}
 
 	.funnel-cell strong {
-		font-size: 1.2rem;
-	}
-
-	.empty-box {
-		margin: 0;
-		font-size: 0.875rem;
+		font-size: 20px;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.table-wrap {
-		overflow-x: auto;
+		max-height: 360px;
+		overflow: auto;
+		border: 1px solid var(--border);
+		border-radius: 12px;
 	}
 
 	table {
 		width: 100%;
 		border-collapse: collapse;
-		font-size: 0.84rem;
+		font-size: 13.5px;
+	}
+
+	thead th {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		background: var(--bg);
 	}
 
 	th,
 	td {
 		text-align: left;
-		padding: 0.55rem 0.65rem;
+		padding: 0.65rem 0.8rem;
 		border-bottom: 1px solid var(--border);
 	}
 
+	tbody tr:last-child td {
+		border-bottom: 0;
+	}
+
+	tbody tr:hover {
+		background: var(--bg);
+	}
+
 	th {
-		font-size: 0.75rem;
+		font-size: 12px;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
-		color: var(--text-muted);
+		color: var(--muted);
 	}
 
 	.mono {

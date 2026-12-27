@@ -101,11 +101,11 @@
 
 	.safeguard-note {
 		margin: 0.9rem 0 0;
-		padding: 0.55rem 0.75rem;
-		border-radius: 6px;
-		background: var(--surface-subtle);
+		padding: 0.65rem 0.8rem;
+		border-radius: 10px;
+		background: var(--bg);
 		border: 1px solid var(--border);
-		font-size: 0.78rem;
-		color: var(--text-muted);
+		font-size: 12px;
+		color: var(--muted);
 	}
 </style>

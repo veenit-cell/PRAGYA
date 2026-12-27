@@ -60,21 +60,21 @@
 		</g>
 
 		<!-- Mid-layer isometric sealed envelope / PII partition -->
-		<g class="layer-mid" stroke="#1b43a8" stroke-width="1.1">
+		<g class="layer-mid" stroke="#6366F1" stroke-width="1.2">
 			<polygon
 				points="140,38 202,65 140,92 78,65"
-				fill="#ffffff"
-				fill-opacity="0.72"
-				stroke-opacity="0.8"
+				fill="#FFFFFF"
+				fill-opacity="0.85"
+				stroke-opacity="0.9"
 			/>
-			<polyline points="84,65 140,78 196,65" stroke-opacity="0.55" />
-			<line x1="112" y1="78" x2="168" y2="78" stroke-opacity="0.35" stroke-dasharray="3 3" />
+			<polyline points="84,65 140,78 196,65" stroke-opacity="0.65" />
+			<line x1="112" y1="78" x2="168" y2="78" stroke-opacity="0.4" stroke-dasharray="3 3" />
 		</g>
 
 		<!-- Foreground precision shield reticle -->
-		<g class="layer-top" stroke="currentColor" stroke-width="1.15">
-			<polygon points="140,48 164,59 164,74 140,86 116,74 116,59" fill="#fcfbf8" fill-opacity="0.95" />
-			<circle cx="140" cy="66" r="4.5" stroke="#15803d" stroke-width="1.25" />
+		<g class="layer-top" stroke="#0F172A" stroke-width="1.2">
+			<polygon points="140,48 164,59 164,74 140,86 116,74 116,59" fill="#FFFFFF" />
+			<circle cx="140" cy="66" r="4.5" stroke="#06B6D4" stroke-width="1.4" />
 			<line x1="140" y1="54" x2="140" y2="61.5" stroke-opacity="0.45" />
 			<line x1="140" y1="70.5" x2="140" y2="80" stroke-opacity="0.45" />
 		</g>
@@ -84,10 +84,10 @@
 <style>
 	.hairline-stage {
 		position: relative;
-		border-bottom: 1px solid #dcd7cc;
-		padding: 0.75rem 0.9rem 0.65rem;
-		color: #16202a;
-		background: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(243, 241, 236, 0) 100%);
+		border-bottom: 1px solid var(--border);
+		padding: 0.75rem 1rem 0.65rem;
+		color: #0F172A;
+		background: var(--bg);
 		overflow: hidden;
 		user-select: none;
 	}
@@ -97,9 +97,9 @@
 		justify-content: space-between;
 		align-items: center;
 		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-		font-size: 0.6875rem;
+		font-size: 11px;
 		letter-spacing: 0.06em;
-		color: #6b675e;
+		color: var(--muted);
 		margin-bottom: 0.2rem;
 	}
 
