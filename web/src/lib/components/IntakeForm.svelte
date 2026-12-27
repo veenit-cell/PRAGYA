@@ -252,11 +252,6 @@
 							<p>
 								Assigned to counsellor <span class="mono">{createdLead.owner_id}</span>.
 							</p>
-							{#if createdLead.duplicate_review_pending}
-								<p class="duplicate-note" role="status">
-									Possible Duplicate Flagged for Manager Review (both records preserved).
-								</p>
-							{/if}
 						</div>
 					</div>
 					<MaskedContactCard lead={createdLead} />
@@ -528,13 +523,6 @@
 	.vault-rail {
 		display: flex;
 		flex-direction: column;
-	}
-
-	.duplicate-note {
-		margin: 0.35rem 0 0;
-		font-size: 12px;
-		font-weight: 600;
-		color: var(--warn);
 	}
 
 	.rail-panel {

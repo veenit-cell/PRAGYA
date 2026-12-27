@@ -405,7 +405,7 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		await expect(auditSection.getByText('synthetic_audit_view')).toBeVisible();
 	});
 
-	test('Phase 2 UI admissions contract (route-stubbed): intake duplicate notice and South-team counsellor scoping', async ({
+	test('Phase 2 UI admissions contract (route-stubbed): public intake non-disclosure and South-team counsellor scoping', async ({
 		page
 	}) => {
 		const southTeamId = '20260001-0000-0000-0000-000000000002';
@@ -421,7 +421,6 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 			stage: 'new',
 			masked_phone: '+91-******0199',
 			masked_email: 's***@example.edu',
-			duplicate_review_pending: true,
 			created_at: '2026-12-27T12:00:00Z',
 			updated_at: '2026-12-27T12:00:00Z'
 		};
@@ -460,13 +459,11 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		await page.getByRole('button', { name: 'Capture & Auto-Assign Lead' }).click();
 
 		await expect(page.getByText('Allocation Confirmed')).toBeVisible();
-		await expect(
-			page.getByText('Possible Duplicate Flagged for Manager Review (both records preserved).')
-		).toBeVisible();
+		await expect(page.getByText(/Possible Duplicate/i)).toHaveCount(0);
 
 		await page.goto('/team-lead');
-		const ownerSelect = page.getByLabel('Reassign Owner');
-		await expect(ownerSelect).toHaveValue(southCounsellorId);
+		const ownerInput = page.getByLabel('Counsellor');
+		await expect(ownerInput).toHaveValue(southCounsellorId);
 		await page.getByRole('button', { name: 'Assign Lead' }).click();
 		await expect(page.getByText(/HTTP 403: Cross-team assignment denied/)).toBeVisible();
 	});

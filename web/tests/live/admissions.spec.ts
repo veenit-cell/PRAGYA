@@ -37,16 +37,14 @@ test.describe('PRAGYA Phase 2 Live Admissions Integration', () => {
 		expect(html.includes(syntheticPhone)).toBe(false);
 		expect(html.includes(syntheticEmail)).toBe(false);
 
-		// Duplicate submission with same synthetic contact triggers masked duplicate-review notice
+		// Second synthetic submission with matching contact succeeds with masked receipt and never discloses duplicate state publicly
 		await page.getByLabel('Applicant Name').fill(`Phase2 Dup ${uniqueTag}`);
 		await page.getByLabel('Synthetic Phone').fill(syntheticPhone);
 		await page.getByLabel('Synthetic Email').fill(syntheticEmail);
 		await page.getByRole('button', { name: 'Capture & Auto-Assign Lead' }).click();
 
 		await expect(page.getByText('Allocation Confirmed')).toBeVisible();
-		await expect(
-			page.getByText('Possible Duplicate Flagged for Manager Review (both records preserved).')
-		).toBeVisible();
+		await expect(page.getByText(/Possible Duplicate/i)).toHaveCount(0);
 		const dupHtml = await page.content();
 		expect(dupHtml.includes(syntheticPhone)).toBe(false);
 		expect(dupHtml.includes(syntheticEmail)).toBe(false);
