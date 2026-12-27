@@ -5,6 +5,13 @@ pub mod config;
 pub mod crm;
 pub mod error;
 pub mod policy;
+pub mod risk_rules;
+#[path = "risk/inference.rs"]
+pub mod risk_inference;
+#[path = "risk/store.rs"]
+pub mod risk_store;
+#[path = "risk/telemetry.rs"]
+pub mod risk_telemetry;
 pub mod routes;
 pub mod vault;
 
@@ -22,8 +29,12 @@ use crate::crm::store::CrmRepository;
 #[derive(Clone)]
 pub struct AppState {
     pub db: Option<PgPool>,
+    pub vault_db: Option<PgPool>,
+    pub audit_db: Option<PgPool>,
     pub crm: Arc<dyn CrmRepository>,
     pub allow_dev_actor_headers: bool,
+    pub session_signing_key: [u8; 32],
+    pub ml_hmac_key: Option<[u8; 32]>,
 }
 
 /// Constructs the Axum application router for PRAGYA CRM.
@@ -32,9 +43,19 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(routes::health::health_check))
         .route("/ready", get(routes::health::readiness_check))
+        .route("/auth/login", post(routes::auth::login))
+        .route("/auth/logout", post(routes::auth::logout))
+        .route("/auth/me", get(routes::auth::current_session))
         .route("/intake", post(routes::leads::create_intake))
         .route("/leads", get(routes::leads::list_leads))
+        .route("/counsellors", get(routes::leads::list_counsellors))
+        .route("/manager/analytics", get(routes::leads::manager_analytics))
+        .route("/manager/audit", get(routes::manager::list_audit))
+        .route("/manager/risk", get(routes::manager::list_risk))
+        .route("/manager/risk/{id}", patch(routes::manager::update_risk_disposition))
         .route("/leads/{id}", get(routes::leads::get_lead))
+        .route("/leads/{id}/timeline", get(routes::leads::get_timeline))
+        .route("/leads/{id}/actions", post(routes::leads::queue_channel_action))
         .route("/leads/{id}/stage", patch(routes::leads::update_lead_stage))
         .route("/leads/{id}/assign", post(routes::leads::assign_lead))
         .route("/leads/{id}/tasks", post(routes::leads::create_task))
@@ -72,8 +93,12 @@ mod tests {
         let vault = VaultCrypto::new([0x31; 32], [0x42; 32], 1);
         AppState {
             db: None,
+            vault_db: None,
+            audit_db: None,
             crm: Arc::new(MemCrmStore::new_seeded(vault)),
             allow_dev_actor_headers,
+            session_signing_key: [0x53; 32],
+            ml_hmac_key: None,
         }
     }
 
@@ -193,6 +218,7 @@ mod tests {
         }).await.unwrap();
         let manager = ActorContext {
             tenant_id: TENANT_ID, user_id: MANAGER_ID, team_id: None, role: Role::Manager,
+            session_id: None, device_ip_fingerprint: None,
         };
         let task = state.crm.create_task(&manager, lead.id, CreateTaskRequest {
             title: " Call back ".to_string(),

@@ -4,6 +4,7 @@
 //! and non-routable synthetic phone numbers (`+91-00000-001xx`).
 
 use chrono::{DateTime, Duration, TimeZone, Utc};
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -284,6 +285,27 @@ pub fn seed_base_timestamp() -> chrono::DateTime<Utc> {
 pub async fn seed_postgres(pool: &PgPool, vault: &VaultCrypto) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
 
+    // Vercel may start several instances at once. Avoid re-running the write-heavy
+    // idempotent seed on every cold start once the synthetic dataset is complete.
+    sqlx::query("SELECT set_config('app.current_tenant_id', $1, true)")
+        .bind(TENANT_ID.to_string())
+        .execute(&mut *tx)
+        .await?;
+    let (team_count, user_count, lead_count): (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM teams WHERE tenant_id = $1),
+                (SELECT count(*) FROM users WHERE tenant_id = $1),
+                (SELECT count(*) FROM leads WHERE tenant_id = $1)",
+    )
+    .bind(TENANT_ID)
+    .fetch_one(&mut *tx)
+    .await?;
+    if team_count >= seed_teams().len() as i64
+        && user_count >= seed_users().len() as i64
+        && lead_count >= seed_leads().len() as i64
+    {
+        return Ok(());
+    }
+
     sqlx::query(
         "INSERT INTO tenants (id, slug, name) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING",
     )
@@ -327,6 +349,72 @@ pub async fn seed_postgres(pool: &PgPool, vault: &VaultCrypto) -> Result<(), sql
         .bind(user.active)
         .execute(&mut *tx)
         .await?;
+    }
+
+    for (password_var, token_var, user_id, device_id, label) in [
+        (
+            "DEMO_MANAGER_PASSWORD",
+            "DEMO_MANAGER_DEVICE_TOKEN",
+            MANAGER_ID,
+            Uuid::from_u128(0x2026_0004_0000_0000_0000_0000_0000_0001),
+            "Demo Manager Workstation",
+        ),
+        (
+            "DEMO_COUNSELLOR_PASSWORD",
+            "DEMO_COUNSELLOR_DEVICE_TOKEN",
+            COUNSELLOR_N1_ID,
+            Uuid::from_u128(0x2026_0004_0000_0000_0000_0000_0000_0002),
+            "Demo Counsellor Workstation",
+        ),
+    ] {
+        if let (Ok(raw_pw), Ok(device_token)) =
+            (std::env::var(password_var), std::env::var(token_var))
+        {
+            let trimmed = raw_pw.trim();
+            let token = device_token.trim();
+            if trimmed.len() >= 16 && token.len() >= 32 {
+                let hash = crate::auth::hash_password(trimmed)
+                    .map_err(|e| sqlx::Error::Protocol(e))?;
+                let fp = format!("sha256:{}", hex::encode(Sha256::digest(token.as_bytes())));
+                sqlx::query(
+                    "UPDATE users SET password_hash = $1, updated_at = now()
+                     WHERE id = $2 AND tenant_id = $3",
+                )
+                .bind(hash)
+                .bind(user_id)
+                .bind(TENANT_ID)
+                .execute(&mut *tx)
+                .await?;
+
+                sqlx::query(
+                    "UPDATE devices SET status = 'revoked', revoked_at = now()
+                     WHERE tenant_id = $1 AND user_id = $2 AND device_label = $3
+                       AND status = 'enrolled'",
+                )
+                .bind(TENANT_ID)
+                .bind(user_id)
+                .bind(label)
+                .execute(&mut *tx)
+                .await?;
+
+                sqlx::query(
+                    "INSERT INTO devices (id, tenant_id, user_id, certificate_fingerprint, device_label, status, enrolled_at)
+                     VALUES ($1, $2, $3, $4, $5, 'enrolled', now())
+                     ON CONFLICT (id) DO UPDATE SET
+                       tenant_id = EXCLUDED.tenant_id, user_id = EXCLUDED.user_id,
+                       certificate_fingerprint = EXCLUDED.certificate_fingerprint,
+                       device_label = EXCLUDED.device_label, status = 'enrolled',
+                       enrolled_at = now(), revoked_at = NULL",
+                )
+                .bind(device_id)
+                .bind(TENANT_ID)
+                .bind(user_id)
+                .bind(fp)
+                .bind(label)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
     }
 
     let base_ts = seed_base_timestamp();
@@ -571,6 +659,17 @@ pub fn expected_demo_snapshot(vault: &VaultCrypto) -> DemoDatabaseSnapshot {
     consent.sort_by_key(|row| row.id);
     tasks.sort_by_key(|row| row.id);
 
+    let devices_count = [
+        ("DEMO_MANAGER_PASSWORD", "DEMO_MANAGER_DEVICE_TOKEN"),
+        ("DEMO_COUNSELLOR_PASSWORD", "DEMO_COUNSELLOR_DEVICE_TOKEN"),
+    ]
+    .iter()
+    .filter(|(password, device)| {
+        std::env::var(password).map(|v| v.trim().len() >= 16).unwrap_or(false)
+            && std::env::var(device).map(|v| v.trim().len() >= 32).unwrap_or(false)
+    })
+    .count() as i64;
+
     DemoDatabaseSnapshot {
         tenants: vec![DemoTenantRow {
             id: TENANT_ID,
@@ -583,7 +682,7 @@ pub fn expected_demo_snapshot(vault: &VaultCrypto) -> DemoDatabaseSnapshot {
         student_pii,
         consent,
         tasks,
-        devices_count: 0,
+        devices_count,
         sessions_count: 0,
         interactions_count: 0,
         outbox_count: 0,
@@ -621,13 +720,33 @@ pub fn validate_demo_snapshot(
             .to_string()
     };
 
+    let users_match = snapshot.users.len() == expected.users.len()
+        && snapshot.users.iter().zip(expected.users.iter()).all(|(actual, expected)| {
+            let configured_password = match actual.id {
+                MANAGER_ID => std::env::var("DEMO_MANAGER_PASSWORD").ok(),
+                COUNSELLOR_N1_ID => std::env::var("DEMO_COUNSELLOR_PASSWORD").ok(),
+                _ => None,
+            }
+            .filter(|password| password.trim().len() >= 16);
+            actual.id == expected.id
+                && actual.team_id == expected.team_id
+                && actual.email == expected.email
+                && actual.display_name == expected.display_name
+                && actual.role == expected.role
+                && actual.active == expected.active
+                && configured_password.map_or(
+                    actual.password_hash == expected.password_hash,
+                    |password| crate::auth::verify_password(password.trim(), &actual.password_hash),
+                )
+        });
+
     if snapshot.tenants != expected.tenants
         || snapshot.teams != expected.teams
-        || snapshot.users != expected.users
+        || !users_match
         || snapshot.leads != expected.leads
         || snapshot.consent != expected.consent
         || snapshot.tasks != expected.tasks
-        || snapshot.devices_count != 0
+        || snapshot.devices_count != expected.devices_count
         || snapshot.sessions_count != 0
         || snapshot.interactions_count != 0
         || snapshot.outbox_count != 0
@@ -893,6 +1012,39 @@ pub async fn verify_demo_database_before_seed(
 #[cfg(test)]
 mod demo_fixture_tests {
     use super::*;
+    use std::{ffi::OsString, sync::Mutex};
+
+    static DEMO_ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    struct DemoPasswordEnvGuard {
+        manager: Option<OsString>,
+        counsellor: Option<OsString>,
+    }
+
+    impl DemoPasswordEnvGuard {
+        fn clear() -> Self {
+            let manager = std::env::var_os("DEMO_MANAGER_PASSWORD");
+            let counsellor = std::env::var_os("DEMO_COUNSELLOR_PASSWORD");
+            std::env::remove_var("DEMO_MANAGER_PASSWORD");
+            std::env::remove_var("DEMO_COUNSELLOR_PASSWORD");
+            Self { manager, counsellor }
+        }
+    }
+
+    impl Drop for DemoPasswordEnvGuard {
+        fn drop(&mut self) {
+            if let Some(value) = self.manager.take() {
+                std::env::set_var("DEMO_MANAGER_PASSWORD", value);
+            } else {
+                std::env::remove_var("DEMO_MANAGER_PASSWORD");
+            }
+            if let Some(value) = self.counsellor.take() {
+                std::env::set_var("DEMO_COUNSELLOR_PASSWORD", value);
+            } else {
+                std::env::remove_var("DEMO_COUNSELLOR_PASSWORD");
+            }
+        }
+    }
 
     fn test_vault() -> VaultCrypto {
         VaultCrypto::new([0x31; 32], [0x42; 32], 1)
@@ -900,6 +1052,8 @@ mod demo_fixture_tests {
 
     #[test]
     fn empty_and_unmodified_demo_snapshots_are_accepted() {
+        let _lock = DEMO_ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        let _env = DemoPasswordEnvGuard::clear();
         let vault = test_vault();
         assert!(validate_demo_snapshot(&DemoDatabaseSnapshot::default(), &vault).is_ok());
 
@@ -910,6 +1064,8 @@ mod demo_fixture_tests {
 
     #[test]
     fn tampered_sentinel_lead_or_pii_or_extra_rows_are_rejected() {
+        let _lock = DEMO_ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        let _env = DemoPasswordEnvGuard::clear();
         let vault = test_vault();
 
         let mut tampered_lead = expected_demo_snapshot(&vault);

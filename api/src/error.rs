@@ -19,6 +19,12 @@ pub enum ApiError {
     Forbidden(&'static str),
     #[error("not found")]
     NotFound,
+    #[error("conflict")]
+    Conflict,
+    #[error("too many requests")]
+    TooManyRequests,
+    #[error("session read budget exceeded")]
+    ReadBudgetExceeded,
     #[error("validation error: {0}")]
     Validation(String),
     #[error("invalid state transition: {0}")]
@@ -58,6 +64,21 @@ impl IntoResponse for ApiError {
                 StatusCode::NOT_FOUND,
                 "not_found",
                 "Requested resource was not found".to_string(),
+            ),
+            ApiError::Conflict => (
+                StatusCode::CONFLICT,
+                "conflict",
+                "The record changed before this request could be applied".to_string(),
+            ),
+            ApiError::TooManyRequests => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "rate_limited",
+                "Too many sign-in attempts. Try again later.".to_string(),
+            ),
+            ApiError::ReadBudgetExceeded => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "read_budget_exceeded",
+                "Session record-view budget exceeded. Try again later.".to_string(),
             ),
             ApiError::Validation(msg) => (StatusCode::BAD_REQUEST, "validation_error", msg),
             ApiError::InvalidTransition(msg) => {

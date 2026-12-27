@@ -5,8 +5,10 @@ use uuid::Uuid;
 use crate::{
     crm::{
         models::{
-            AssignLeadRequest, CreateTaskRequest, IntakeRequest, LeadDetailResponse, LeadStage,
-            LeadsListResponse, LeadsQuery, MaskedLead, TaskSummary, UpdateStageRequest,
+            AssignLeadRequest, CounsellorSummary, CounsellorsListResponse, CounsellorsQuery,
+            CreateTaskRequest, IntakeRequest, LeadDetailResponse, LeadStage, LeadsListResponse,
+            LeadsQuery, ManagerAnalyticsResponse, MaskedLead, StageCount, TaskSummary,
+            UpdateStageRequest,
         },
         pipeline::validate_stage_transition,
         seed::TENANT_SLUG,
@@ -14,8 +16,8 @@ use crate::{
     },
     error::ApiError,
     policy::{
-        can_access_lead, can_assign_lead, require_duplicate_reviewer, validate_pagination, ActorContext,
-        Role,
+        can_access_lead, can_assign_lead, counsellor_list_team, require_duplicate_reviewer,
+        require_manager, validate_pagination, ActorContext, Role,
     },
     vault::VaultCrypto,
 };
@@ -428,6 +430,117 @@ impl CrmRepository for PgCrmStore {
                 limit,
                 offset,
                 total_in_scope: total_in_scope.max(0) as usize,
+            })
+        })
+    }
+
+    fn list_counsellors<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        query: CounsellorsQuery,
+    ) -> BoxFuture<'a, Result<CounsellorsListResponse, ApiError>> {
+        Box::pin(async move {
+            let team_id = counsellor_list_team(actor, query.team_id)?;
+            let mut tx = self
+                .crm_pool
+                .begin()
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+            sqlx::query("SELECT set_config('app.current_tenant_id', $1, true)")
+                .bind(actor.tenant_id.to_string())
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+
+            let rows: Vec<(Uuid, String, Option<Uuid>)> = sqlx::query_as(
+                "SELECT id, display_name, team_id
+                 FROM users
+                 WHERE tenant_id = $1 AND role = 'counsellor' AND active = true
+                   AND ($2::uuid IS NULL OR team_id = $2)
+                 ORDER BY display_name ASC, id ASC
+                 LIMIT 50",
+            )
+            .bind(actor.tenant_id)
+            .bind(team_id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|_| ApiError::DatabaseUnavailable)?;
+            tx.commit()
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+
+            Ok(CounsellorsListResponse {
+                items: rows
+                    .into_iter()
+                    .map(|(id, display_name, team_id)| CounsellorSummary {
+                        id,
+                        display_name,
+                        team_id,
+                    })
+                    .collect(),
+            })
+        })
+    }
+
+    fn manager_analytics<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+    ) -> BoxFuture<'a, Result<ManagerAnalyticsResponse, ApiError>> {
+        Box::pin(async move {
+            require_manager(actor)?;
+            let mut tx = self
+                .crm_pool
+                .begin()
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+            sqlx::query("SELECT set_config('app.current_tenant_id', $1, true)")
+                .bind(actor.tenant_id.to_string())
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+
+            let total_leads: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM leads WHERE tenant_id = $1",
+            )
+            .bind(actor.tenant_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|_| ApiError::DatabaseUnavailable)?;
+            let rows: Vec<(String, i64)> = sqlx::query_as(
+                "SELECT stage, COUNT(*)::bigint
+                 FROM leads WHERE tenant_id = $1 GROUP BY stage",
+            )
+            .bind(actor.tenant_id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|_| ApiError::DatabaseUnavailable)?;
+            tx.commit()
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+
+            let mut counts = std::collections::HashMap::new();
+            for (raw_stage, count) in rows {
+                let stage = LeadStage::parse(&raw_stage).ok_or(ApiError::Config)?;
+                counts.insert(stage, count);
+            }
+            let stages = [
+                LeadStage::New,
+                LeadStage::Contacted,
+                LeadStage::Qualified,
+                LeadStage::CounsellingScheduled,
+                LeadStage::ApplicationStarted,
+                LeadStage::Enrolled,
+                LeadStage::ClosedLost,
+            ];
+            Ok(ManagerAnalyticsResponse {
+                total_leads,
+                stage_counts: stages
+                    .into_iter()
+                    .map(|stage| StageCount {
+                        stage,
+                        count: counts.get(&stage).copied().unwrap_or(0),
+                    })
+                    .collect(),
             })
         })
     }

@@ -9,8 +9,10 @@ use uuid::Uuid;
 use crate::{
     crm::{
         models::{
-            AssignLeadRequest, CreateTaskRequest, IntakeRequest, LeadDetailResponse, LeadStage,
-            LeadsListResponse, LeadsQuery, MaskedLead, TaskSummary, UpdateStageRequest,
+            AssignLeadRequest, CounsellorSummary, CounsellorsListResponse, CounsellorsQuery,
+            CreateTaskRequest, IntakeRequest, LeadDetailResponse, LeadStage, LeadsListResponse,
+            LeadsQuery, ManagerAnalyticsResponse, MaskedLead, StageCount, TaskSummary,
+            UpdateStageRequest,
         },
         pipeline::validate_stage_transition,
         seed::{
@@ -20,8 +22,8 @@ use crate::{
     },
     error::ApiError,
     policy::{
-        can_access_lead, can_assign_lead, require_duplicate_reviewer, validate_pagination, ActorContext,
-        Role,
+        can_access_lead, can_assign_lead, require_duplicate_reviewer, require_manager,
+        validate_pagination, ActorContext, Role,
     },
     vault::{SealedContact, VaultCrypto},
 };
@@ -234,6 +236,70 @@ impl CrmRepository for MemCrmStore {
                 limit,
                 offset,
                 total_in_scope,
+            })
+        })
+    }
+
+    fn list_counsellors<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        query: CounsellorsQuery,
+    ) -> BoxFuture<'a, Result<CounsellorsListResponse, ApiError>> {
+        Box::pin(async move {
+            let team_filter = crate::policy::counsellor_list_team(actor, query.team_id)?;
+            let st = self.state.read().map_err(|_| ApiError::Config)?;
+            let mut items: Vec<CounsellorSummary> = st
+                .users
+                .values()
+                .filter(|user| {
+                    user.tenant_id == actor.tenant_id
+                        && user.active
+                        && user.role == Role::Counsellor
+                        && team_filter.is_none_or(|team_id| user.team_id == Some(team_id))
+                })
+                .map(|user| CounsellorSummary {
+                    id: user.id,
+                    display_name: user.display_name.to_string(),
+                    team_id: user.team_id,
+                })
+                .collect();
+            items.sort_by(|a, b| a.display_name.cmp(&b.display_name).then_with(|| a.id.cmp(&b.id)));
+            items.truncate(50);
+            Ok(CounsellorsListResponse { items })
+        })
+    }
+
+    fn manager_analytics<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+    ) -> BoxFuture<'a, Result<ManagerAnalyticsResponse, ApiError>> {
+        Box::pin(async move {
+            require_manager(actor)?;
+            let st = self.state.read().map_err(|_| ApiError::Config)?;
+            let leads: Vec<&MaskedLead> = st
+                .leads
+                .values()
+                .filter(|stored| stored.lead.tenant_id == actor.tenant_id)
+                .map(|stored| &stored.lead)
+                .collect();
+            let stages = [
+                LeadStage::New,
+                LeadStage::Contacted,
+                LeadStage::Qualified,
+                LeadStage::CounsellingScheduled,
+                LeadStage::ApplicationStarted,
+                LeadStage::Enrolled,
+                LeadStage::ClosedLost,
+            ];
+            Ok(ManagerAnalyticsResponse {
+                total_leads: leads.len() as i64,
+                stage_counts: stages
+                    .into_iter()
+                    .map(|stage| StageCount {
+                        stage,
+                        count: leads.iter().filter(|lead| lead.stage == stage).count() as i64,
+                    })
+                    .collect(),
             })
         })
     }

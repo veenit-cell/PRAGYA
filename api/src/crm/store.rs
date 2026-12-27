@@ -4,8 +4,9 @@ use uuid::Uuid;
 
 use crate::{
     crm::models::{
-        AssignLeadRequest, CreateTaskRequest, IntakeRequest, LeadDetailResponse, LeadStage,
-        LeadsListResponse, LeadsQuery, MaskedLead, TaskSummary, UpdateStageRequest,
+        AssignLeadRequest, CounsellorsListResponse, CounsellorsQuery, CreateTaskRequest,
+        IntakeRequest, LeadDetailResponse, LeadStage, LeadsListResponse, LeadsQuery,
+        ManagerAnalyticsResponse, MaskedLead, TaskSummary, UpdateStageRequest,
     },
     error::ApiError,
     policy::ActorContext,
@@ -23,6 +24,17 @@ pub trait CrmRepository: Send + Sync {
         actor: &'a ActorContext,
         query: LeadsQuery,
     ) -> BoxFuture<'a, Result<LeadsListResponse, ApiError>>;
+
+    fn list_counsellors<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        query: CounsellorsQuery,
+    ) -> BoxFuture<'a, Result<CounsellorsListResponse, ApiError>>;
+
+    fn manager_analytics<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+    ) -> BoxFuture<'a, Result<ManagerAnalyticsResponse, ApiError>>;
 
     fn get_lead<'a>(
         &'a self,

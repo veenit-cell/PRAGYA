@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::error::ApiError;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LeadStage {
     New,
@@ -234,6 +234,110 @@ pub struct LeadsListResponse {
     pub limit: u32,
     pub offset: u32,
     pub total_in_scope: usize,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct TimelineEntry {
+    pub id: Uuid,
+    pub lead_id: Uuid,
+    pub channel: String,
+    pub direction: String,
+    pub status: String,
+    pub is_simulated: bool,
+    pub redacted_summary: String,
+    pub provider_ref: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct TimelineResponse {
+    pub items: Vec<TimelineEntry>,
+    pub limit: u32,
+    pub offset: u32,
+    pub total_in_scope: usize,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ChannelActionRequest {
+    pub channel: Channel,
+    pub summary: String,
+    pub idempotency_key: String,
+}
+
+impl ChannelActionRequest {
+    pub fn validate(&self) -> Result<(), ApiError> {
+        let summary = self.summary.trim();
+        if summary.is_empty() || summary.len() > 240 || summary.contains('@') {
+            return Err(ApiError::Validation("summary must be a short redacted description".into()));
+        }
+        let digits = summary.chars().filter(|ch| ch.is_ascii_digit()).count();
+        if digits >= 7 || self.idempotency_key.trim().is_empty() || self.idempotency_key.len() > 128 {
+            return Err(ApiError::Validation("summary or idempotency_key is invalid".into()));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod interaction_contract_tests {
+    use super::*;
+
+    #[test]
+    fn public_interaction_uses_the_canonical_openapi_fields() {
+        let item = TimelineEntry {
+            id: Uuid::nil(),
+            lead_id: Uuid::nil(),
+            channel: "email".into(),
+            direction: "outbound".into(),
+            status: "simulated_sent".into(),
+            is_simulated: true,
+            redacted_summary: "Synthetic note".into(),
+            provider_ref: None,
+            created_at: Utc::now(),
+        };
+        let value = serde_json::to_value(item).unwrap();
+        let object = value.as_object().unwrap();
+        for field in [
+            "id", "lead_id", "channel", "direction", "status", "is_simulated",
+            "redacted_summary", "provider_ref", "created_at",
+        ] {
+            assert!(object.contains_key(field), "missing {field}");
+        }
+        assert_eq!(object["is_simulated"], true);
+        assert_eq!(object["status"], "simulated_sent");
+        assert!(object["provider_ref"].is_null());
+        assert!(!object.contains_key("simulated"));
+        assert!(!object.contains_key("summary"));
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct CounsellorSummary {
+    pub id: Uuid,
+    pub display_name: String,
+    pub team_id: Option<Uuid>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct CounsellorsListResponse {
+    pub items: Vec<CounsellorSummary>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct StageCount {
+    pub stage: LeadStage,
+    pub count: i64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ManagerAnalyticsResponse {
+    pub total_leads: i64,
+    pub stage_counts: Vec<StageCount>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct CounsellorsQuery {
+    pub team_id: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

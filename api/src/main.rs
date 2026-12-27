@@ -107,13 +107,24 @@ async fn main() {
                 .ok()
         });
 
+    let audit_db = env::var("AUDIT_DATABASE_URL")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .and_then(|url| {
+            PgPoolOptions::new()
+                .max_connections(5)
+                .connect_lazy(&url)
+                .ok()
+        });
+
     if db.is_some() && vault_db.is_none() {
         eprintln!("A valid VAULT_DATABASE_URL is required with DATABASE_URL");
         std::process::exit(1);
     }
 
     let crm: Arc<dyn CrmRepository> = match db.clone() {
-        Some(pool) => Arc::new(PgCrmStore::new(pool, vault_db, vault_crypto)),
+        Some(pool) => Arc::new(PgCrmStore::new(pool, vault_db.clone(), vault_crypto)),
         None => Arc::new(MemCrmStore::new_seeded(vault_crypto)),
     };
 
@@ -123,8 +134,12 @@ async fn main() {
 
     let app = build_router(AppState {
         db,
+        vault_db,
+        audit_db,
         crm,
         allow_dev_actor_headers: cfg.allow_dev_actor_headers,
+        session_signing_key: cfg.session_signing_key,
+        ml_hmac_key: cfg.ml_hmac_key,
     });
     let listener = TcpListener::bind(addr)
         .await
