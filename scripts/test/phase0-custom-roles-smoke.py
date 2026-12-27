@@ -84,6 +84,8 @@ try:
     raw='phase2.synthetic@example.org'
     payload={'display_name':'Synthetic Transaction Probe','programme':'Sample','source':'test','email':raw,'consent_channels':['email']}
     expect(http('/intake','POST',dict(payload,email=''))[0],400)
+    expect(http('/intake','POST',dict(payload,email='a@@example.org'))[0],400)
+    expect(http('/intake','POST',dict(payload,email='',phone='call-me-1234567890'))[0],400)
     expect(sql(owner,counts),initial)
     sql(owner,'ALTER TABLE student_pii ADD CONSTRAINT phase2_test_reject_contact CHECK (false) NOT VALID;')
     expect(http('/intake','POST',payload)[0],503)
@@ -96,10 +98,17 @@ try:
     expect(sql(owner,"SELECT (encrypted_email IS NOT NULL AND email_nonce IS NOT NULL AND masked_email IS NOT NULL) FROM student_pii WHERE lead_id='"+lead['id']+"';"),'t')
     print('PASS invalid intake leaves state unchanged; forced vault write failure rolls back lead and consent; retry commits a masked, allocated lead',flush=True)
     headers={'x-pragya-dev-tenant':lead['tenant_id'],'x-pragya-dev-user':'20260002-0000-0000-0000-000000000001','x-pragya-dev-role':'manager'}
+    manager_id=headers['x-pragya-dev-user']
+    expect(http('/leads/'+lead['id']+'/assign','POST',{'owner_id':manager_id},headers)[0],400)
+    expect(sql(owner,"SELECT owner_id FROM leads WHERE id='"+lead['id']+"';"),lead['owner_id'])
     code,detail=http('/leads/'+lead['id'],headers=headers)
     expect(code,200)
     expect(detail['lead']['masked_email'],lead['masked_email'])
     expect(http('/leads/'+lead['id']+'/stage','PATCH',{'stage':'contacted'},headers)[0],200)
+    persisted_stage="SELECT stage FROM leads WHERE id='"+lead['id']+"';"
+    expect(sql(owner,persisted_stage),'contacted')
+    expect(http('/leads/'+lead['id']+'/stage','PATCH',{'stage':'enrolled'},headers)[0],422)
+    expect(sql(owner,persisted_stage),'contacted')
     expect(http('/leads?limit=51',headers=headers)[0],400)
     expect(http('/leads/'+lead['id'],headers=dict(headers,**{'x-pragya-dev-tenant':'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'}))[0],404)
     expect(http('/leads')[0],401)
@@ -180,6 +189,34 @@ try:
     expect(http('/leads/'+duplicate['id']+'/tasks/'+task['id']+'/complete','POST',headers=headers)[0],404)
     assert not any(t['id']==cancelled['id'] for t in http('/leads/'+lead['id'],headers=headers)[1]['open_tasks'])
     print('PASS cancelled follow-up rejects completion and task IDs stay scoped to their lead',flush=True)
+    tenant_b='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    team_b='cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    manager_b='dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+    counsellor_b='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+    sql(owner,f"""
+BEGIN;
+SET LOCAL app.current_tenant_id = '{tenant_b}';
+INSERT INTO tenants(id,slug,name) VALUES ('{tenant_b}','phase2-secondary','Synthetic Secondary Institution');
+INSERT INTO teams(id,tenant_id,name) VALUES ('{team_b}','{tenant_b}','Synthetic Secondary Team');
+INSERT INTO users(id,tenant_id,team_id,email,display_name,role,password_hash)
+VALUES ('{manager_b}','{tenant_b}',NULL,'manager@secondary.invalid','Synthetic Secondary Manager','manager','disabled'),
+       ('{counsellor_b}','{tenant_b}','{team_b}','counsellor@secondary.invalid','Synthetic Secondary Counsellor','counsellor','disabled');
+COMMIT;
+""")
+    code,second=http('/intake','POST',dict(payload,tenant_slug='phase2-secondary',email='second@example.invalid'))
+    expect(code,201)
+    expect(second['tenant_id'],tenant_b)
+    expect(second['owner_id'],counsellor_b)
+    headers_b={'x-pragya-dev-tenant':tenant_b,'x-pragya-dev-user':manager_b,'x-pragya-dev-role':'manager'}
+    expect(http('/leads/'+second['id'],headers=headers)[0],404)
+    expect(http('/leads/'+lead['id'],headers=headers_b)[0],404)
+    expect(http('/leads/'+second['id']+'/stage','PATCH',{'stage':'contacted'},headers)[0],404)
+    expect(http('/leads/'+second['id']+'/tasks','POST',{'title':'Cross-tenant denied','due_at':due},headers)[0],404)
+    expect(http('/leads/'+second['id']+'/assign','POST',{'owner_id':other},headers_b)[0],400)
+    expect(sql(owner,"SELECT owner_id FROM leads WHERE id='"+second['id']+"';"),counsellor_b)
+    expect(http('/leads',headers=headers_b)[1]['total_in_scope'],1)
+    expect(http('/leads/'+second['id']+'/stage','PATCH',{'stage':'contacted'},headers_b)[0],200)
+    print('PASS two populated synthetic tenants isolate list, detail, stage, task and assignment operations',flush=True)
 finally:
     if app and app.poll() is None: app.terminate(); app.wait(timeout=10)
     if server and server.poll() is None:

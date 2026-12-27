@@ -100,6 +100,7 @@ pub fn can_assign_lead(
     target_user_tenant_id: Uuid,
     target_user_team_id: Option<Uuid>,
     target_user_active: bool,
+    target_user_role: Role,
 ) -> Result<(), ApiError> {
     if actor.tenant_id != lead_tenant_id || actor.tenant_id != target_user_tenant_id {
         return Err(ApiError::NotFound);
@@ -107,6 +108,11 @@ pub fn can_assign_lead(
     if !target_user_active {
         return Err(ApiError::Validation(
             "target owner must be an active staff user".to_string(),
+        ));
+    }
+    if target_user_role != Role::Counsellor {
+        return Err(ApiError::Validation(
+            "target owner must be a counsellor".to_string(),
         ));
     }
     match actor.role {
@@ -181,4 +187,28 @@ fn extract_dev_actor(headers: &HeaderMap) -> Result<ActorContext, ApiError> {
         team_id,
         role,
     })
+}
+
+#[cfg(test)]
+mod assignment_tests {
+    use super::*;
+
+    #[test]
+    fn only_active_counsellors_can_own_reassigned_leads() {
+        let tenant = Uuid::new_v4();
+        let team = Uuid::new_v4();
+        let manager = ActorContext {
+            tenant_id: tenant,
+            user_id: Uuid::new_v4(),
+            team_id: None,
+            role: Role::Manager,
+        };
+        let check = |role, active| {
+            can_assign_lead(&manager, tenant, Some(team), tenant, Some(team), active, role)
+        };
+        assert!(check(Role::Counsellor, true).is_ok());
+        assert!(check(Role::Manager, true).is_err());
+        assert!(check(Role::TeamLead, true).is_err());
+        assert!(check(Role::Counsellor, false).is_err());
+    }
 }

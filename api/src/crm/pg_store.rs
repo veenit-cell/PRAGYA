@@ -71,6 +71,7 @@ struct UserScopeRow {
     tenant_id: Uuid,
     team_id: Option<Uuid>,
     active: bool,
+    role: String,
 }
 
 #[derive(FromRow)]
@@ -729,7 +730,7 @@ impl CrmRepository for PgCrmStore {
                 .map_err(|_| ApiError::DatabaseUnavailable)?;
 
             let target_user: UserScopeRow = sqlx::query_as(
-                "SELECT tenant_id, team_id, active FROM users WHERE id = $1",
+                "SELECT tenant_id, team_id, active, role FROM users WHERE id = $1",
             )
             .bind(req.owner_id)
             .fetch_optional(&mut *tx)
@@ -754,6 +755,7 @@ impl CrmRepository for PgCrmStore {
                 target_user.tenant_id,
                 target_user.team_id,
                 target_user.active,
+                Role::parse(&target_user.role).ok_or(ApiError::Config)?,
             )?;
 
             let updated: LeadRow = sqlx::query_as(

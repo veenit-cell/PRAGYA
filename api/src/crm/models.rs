@@ -114,9 +114,12 @@ impl IntakeRequest {
 
         if let Some(phone) = self.phone.as_deref().filter(|p| !p.trim().is_empty()) {
             let digits = phone.chars().filter(|c| c.is_ascii_digit()).count();
-            if !(7..=15).contains(&digits) {
+            let allowed = phone
+                .chars()
+                .all(|c| c.is_ascii_digit() || matches!(c, '+' | '-' | ' ' | '(' | ')'));
+            if !(7..=15).contains(&digits) || !allowed {
                 return Err(ApiError::Validation(
-                    "phone must contain between 7 and 15 digits".to_string(),
+                    "phone must contain 7 to 15 digits and phone punctuation only".to_string(),
                 ));
             }
         }
@@ -124,9 +127,13 @@ impl IntakeRequest {
         if let Some(email) = self.email.as_deref().filter(|e| !e.trim().is_empty()) {
             let trimmed = email.trim();
             let valid = trimmed.len() <= 254
-                && trimmed
-                    .split_once('@')
-                    .is_some_and(|(l, d)| !l.is_empty() && d.contains('.'));
+                && !trimmed.chars().any(char::is_whitespace)
+                && trimmed.split('@').count() == 2
+                && trimmed.split_once('@').is_some_and(|(local, domain)| {
+                    !local.is_empty()
+                        && domain.split('.').all(|part| !part.is_empty())
+                        && domain.contains('.')
+                });
             if !valid {
                 return Err(ApiError::Validation(
                     "email must be a valid email address".to_string(),
@@ -135,6 +142,33 @@ impl IntakeRequest {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod intake_validation_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_malformed_contact_before_intake_transaction() {
+        let mut req = IntakeRequest {
+            tenant_slug: None,
+            display_name: "Synthetic Applicant".into(),
+            programme: "Synthetic Programme".into(),
+            source: "test".into(),
+            phone: Some("+91-00000-12345".into()),
+            email: Some("applicant@example.invalid".into()),
+            team_id: None,
+            consent_channels: vec![],
+        };
+        assert!(req.validate().is_ok());
+        req.phone = Some("call-me-1234567890".into());
+        assert!(req.validate().is_err());
+        req.phone = None;
+        req.email = Some("a@@example.invalid".into());
+        assert!(req.validate().is_err());
+        req.email = Some("a@bad..invalid".into());
+        assert!(req.validate().is_err());
     }
 }
 
@@ -165,10 +199,14 @@ pub struct CreateTaskRequest {
 impl CreateTaskRequest {
     pub fn validate(&self) -> Result<(), ApiError> {
         if self.title.trim().is_empty() || self.title.trim().len() > 120 {
-            return Err(ApiError::Validation("task title must be 1..=120 characters".to_string()));
+            return Err(ApiError::Validation(
+                "task title must be 1..=120 characters".to_string(),
+            ));
         }
         if self.due_at <= Utc::now() {
-            return Err(ApiError::Validation("task due_at must be in the future".to_string()));
+            return Err(ApiError::Validation(
+                "task due_at must be in the future".to_string(),
+            ));
         }
         Ok(())
     }
