@@ -133,6 +133,11 @@ SELECT encode(digest(string_agg(id::text||'|'||display_name||'|'||stage||'|'||ow
 """)
         assert len(digest) == 64
         # Tamper a single sentinel lead in the 12-lead demo database and assert --seed-demo rejects it without mutation.
+        original_name = query(
+            docker,
+            container,
+            "SELECT display_name FROM leads WHERE id = '20260003-0000-0000-0000-000000000001';",
+        )
         query(docker, container, """
 UPDATE leads SET display_name = 'Tampered Synthetic Sentinel'
 WHERE id = '20260003-0000-0000-0000-000000000001';
@@ -149,9 +154,29 @@ WHERE id = '20260003-0000-0000-0000-000000000001';
             container,
             "SELECT display_name FROM leads WHERE id = '20260003-0000-0000-0000-000000000001';",
         ) == "Tampered Synthetic Sentinel"
+        # Restore lead name, then tamper student_pii.match_tokens and assert rejection without mutation.
+        safe_name = original_name.replace("'", "''")
+        query(docker, container, f"""
+UPDATE leads SET display_name = '{safe_name}'
+WHERE id = '20260003-0000-0000-0000-000000000001';
+UPDATE student_pii SET match_tokens = '[]'::jsonb
+WHERE lead_id = '20260003-0000-0000-0000-000000000001';
+""")
+        tampered_tokens_reject = call(
+            base + ["run", "--rm", "--no-deps", "--env-from-file",
+                    str(directory / "demo.env"), "api", "pragya-api", "--seed-demo"],
+            check=False,
+        )
+        assert tampered_tokens_reject.returncode != 0
+        assert "unmodified 12-lead synthetic demo fixture" in tampered_tokens_reject.stderr
+        assert query(
+            docker,
+            container,
+            "SELECT jsonb_array_length(match_tokens) FROM student_pii WHERE lead_id = '20260003-0000-0000-0000-000000000001';",
+        ) == "0"
         result = {"project": project, "counts": counts, "invalid_rows": int(invalid),
                   "logical_leads_sha256": digest, "separation_rejections": 3,
-                  "tampered_sentinel_rejected": True}
+                  "tampered_sentinel_rejected": True, "tampered_match_tokens_rejected": True}
         (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         return result
     finally:
