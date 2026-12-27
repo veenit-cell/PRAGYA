@@ -1,6 +1,6 @@
 # PRAGYA three-minute demonstration script
 
-**Recording state:** Script prepared; no video has been recorded. Record only after the integrated API is healthy and the live workflow has passed. Use synthetic data, record locally for owner review, and do not publish without the owner's action. Independent audit status is PENDING.
+**Recording state:** Script prepared; no video has been recorded. Final capture must use the preserved production URLs, not a temporary preview: frontend `https://pragya-web-seven.vercel.app/`, backend `https://pragya-api.vercel.app/`. Record only after the integrated API is healthy and the live workflow has passed. Use synthetic data, record locally for owner review, and do not publish without the owner's action. Independent audit status is PENDING.
 
 ## Timed walkthrough
 
@@ -10,8 +10,8 @@
 | 0:20–0:55 | `/intake`, then counsellor dashboard | Submit a synthetic enquiry. Show input clearing, masked receipt, allocation and a pipeline stage update, only if these are passing against the live API at recording time. |
 | 0:55–1:30 | Lead timeline | Show one lead's seven channel choices, timeline filters and status labels. State clearly that call, WhatsApp and SMS are simulated; no provider delivery occurs. Web chat is local, walk-in is a manual entry, and email/video remain sandbox workflows. |
 | 1:30–2:05 | `/access`, then `/manager` | Show verified staff session and manager audit view. Demonstrate denial for an unregistered device or wrong network only if that specific live test passed. Never imply the browser enforces the boundary. |
-| 2:05–2:30 | Manager risk panel | Show operational risk events only if the integrated telemetry-to-risk workflow has passed on this release. Otherwise label the panel unavailable and describe the rules scorer as an unverified integration candidate. Synthetic evaluation remains offline evidence; include the selected fallback's held-out recall of 0.40 only with its synthetic-only limitation. |
-| 2:30–3:00 | Cost and limitations | Present the estimate in [`COST_ANALYSIS.md`](../../COST_ANALYSIS.md), its Vercel/Neon assumptions, and limitations: simulated/local channel behavior, unverified AI integration if still blocked, screenshot/manual transcription risk, and pending independent verification. |
+| 2:05–2:30 | Manager risk panel | Show operational risk events only if the integrated telemetry-to-risk workflow has passed on this release. Otherwise label the panel unavailable; state that Rust/Python rules parity passed CI while live telemetry-to-risk production remains unverified. Synthetic evaluation remains offline evidence; include the selected fallback's held-out recall of 0.40 only with its synthetic-only limitation. |
+| 2:30–3:00 | Cost and limitations | Present the lower-bound Vercel/Neon estimate in [`COST_ANALYSIS.md`](../../COST_ANALYSIS.md), state that the actual account bills remain unknown, and disclose simulated/local channel behavior, any still-unverified AI integration, screenshot/manual transcription risk, and pending independent verification. |
 
 ## Q&A
 
@@ -22,7 +22,7 @@
 
 ## Before recording
 
-1. Verify API `/health` and `/ready` are HTTP 200.
+1. Verify the preserved production API `/health` and `/ready` are HTTP 200 and the production website returns HTTP 200. Keep the existing Vercel project names, domains, Neon database and environment configuration; retain the prior production deployment for rollback.
 2. Verify both synthetic manager accounts on the configured approved device/network; prepare a flagged closed telemetry window using the live test's authenticated read workflow.
 3. Run real database-backed browser flows and the telemetry dedupe/audit/tenant-isolation test; save the release commit and actual test report.
 4. Remove any workflow from the walkthrough that did not pass. Keep the recording local for owner review.

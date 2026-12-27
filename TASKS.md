@@ -103,3 +103,27 @@ Repeat relevant checks before and after each phase change. Current verdict: **BL
 - [ ] Verify the new auth/directory/analytics routes against a running current-source backend. Source and route-stubbed browser success do not establish live integration.
 - [ ] Complete live seven-channel timeline/action, audit and risk workflows when Codex 1's endpoints and event producer are available. Requests are in the shared `FRONTEND_INTEGRATION_QUEUE.md`.
 - [ ] Run browser tests against live coordinated API, then deploy verified frontend to existing `pragya-web` Vercel project and verify the preserved production URL.
+
+## 2026-12-28 — Final frontend/AI release preparation
+
+- [x] Preserve parity evidence for `ddcbad9818e4f6fd4e622bf9717eb067adf6d362`: GitHub Actions `52183769933`, Rust parity 2/2, Python reference 1/1, committed-lock metadata validation PASS.
+- [x] Re-run candidate frontend regression checks: `npm.cmd run check` PASS (0 errors/warnings); `npm.cmd run build` PASS; `node --test --test-isolation=none tests/*.test.mjs` PASS (25/25); desktop/mobile Playwright PASS (16/16). Browser suite uses preview fixtures and route stubs, not the backend.
+- [x] Update official R-001–R-012 traceability with source references, exact test evidence and remaining status; keep AI parity separate from production validation.
+- [x] Update the security note, documented cost estimate, three-minute script and live-test setup instructions. Independent audit remains PENDING; video remains unrecorded.
+- [x] Increase telemetry browser-test timeout to 35 minutes because waiting for the next quarter-hour and its close can take nearly 30 minutes plus overhead.
+- [ ] Backend recovery and exact merged contract remain with Codex 1. Latest direct production probe returned website `/` HTTP 200, API `/health` HTTP 500 and `/ready` HTTP 500.
+- [ ] Run `web/tests/live/` only after both API endpoints are HTTP 200 and authorized synthetic manager/lead credentials are set in the shell. Test setup is documented in `web/tests/live/README.md`; it performs additive synthetic writes and does not delete data.
+- [ ] Promote only the tested integrated revision to the existing Vercel projects, preserve `https://pragya-web-seven.vercel.app/` and `https://pragya-api.vercel.app/`, preserve the existing Neon database/environment, and verify production after promotion. No promotion was made in this candidate.
+- [ ] Record the three-minute local-review video only after live workflows pass. No video artifact exists yet.
+
+Observed local check caveat: ordinary Playwright launch first failed with sandbox `spawn EPERM`; the same command rerun with authorized local process access passed 16/16. Local Rust metadata execution was not repeated; Linux CI already validated the committed lock and parity tests.
+## 2026-12-28 — Production API recovery and live public-flow result
+
+- [x] Rechecked the preserved production endpoints after Codex 1 deployment `dpl_927qcxSkPfMX1u3ooNnbUjujRppq`: API `/health` and `/ready` returned HTTP 200 with `database: connected`; frontend `/api/health` and `/api/ready` returned HTTP 200; frontend `/` returned HTTP 200.
+- [x] Ran real browser intake tests against `https://pragya-web-seven.vercel.app/` using `web/tests/live/playwright.config.ts`, Chromium on the existing D: browser cache, and only reserved synthetic contacts. `admissions.spec.ts` plus `ingress.spec.ts`: 2/2 passed. Three synthetic submissions were exercised; no database query or deletion was performed.
+- [x] Added the dedicated live Playwright config and documented protected synthetic environment setup. All four live specs are discovered; live spec TypeScript check passes. Telemetry test timeout is 35 minutes for the boundary-plus-close wait.
+- [ ] Authenticated live test blocker: the protected manager login through the production frontend from this runner returned HTTP 403 `approved source network required`. This is the existing security control; do not add this runner's IP to `APPROVED_OFFICE_CIDRS` or bypass the proxy. Run the documented suite from an already approved office-network and registered-device runner.
+- [ ] AI risk/tenant-isolation blocker: the protected credential file contains one synthetic tenant's manager and counsellor only. The risk test requires a second synthetic manager in a distinct tenant, plus a synthetic lead. Owner/Codex 1 must provision or provide those synthetic test credentials through a protected path.
+- [ ] After the two prerequisites above, run the four live tests once with `npx.cmd playwright test --config=tests/live/playwright.config.ts` and `PRAGYA_E2E_EXTERNAL=1`; save a redacted report. Do not rerun public intake unnecessarily; its additive synthetic submissions remain in the existing Neon database for review.
+- [ ] No frontend production deployment was made. Promote only after authenticated CRM/timeline/analytics/risk, tenant isolation, deduplication and audit checks pass on the integrated candidate; preserve the existing production domains, Vercel projects, Neon data and rollback deployment.
+- [ ] Three-minute video remains unrecorded until the integrated live workflow passes.

@@ -68,7 +68,9 @@ function wait(ms: number) {
 
 test('authenticated synthetic telemetry publishes one audited risk event per closed window', async () => {
 	test.skip(!enabled || !configured, 'Requires opt-in plus two synthetic manager accounts, test origin, and a synthetic lead.');
-	test.setTimeout(20 * 60 * 1000);
+	// Waiting for the next UTC quarter-hour and then its close can take nearly
+	// 30 minutes. Leave room for request and browser scheduling overhead.
+	test.setTimeout(35 * 60 * 1000);
 	const primaryApi = await playwrightRequest.newContext({ baseURL: origin });
 	const otherApi = await playwrightRequest.newContext({ baseURL: origin });
 	let primaryHeaders: Record<string, string> | undefined;

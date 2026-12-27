@@ -91,3 +91,10 @@
 
 - Replace count-only demo inspection with `validate_demo_snapshot` / `verify_demo_database_before_seed` in `api/src/crm/seed.rs`. `--seed-demo` now permits only an empty database or an exact match across tenant, teams, users, 12 leads, sealed `student_pii` (including masked and decrypted synthetic contact verification), consent, tasks, and zero runtime/audit rows. Any tampered or foreign populated DB aborts before writes.
 - Fix double-escaped raw regex in `scripts/test/phase1-demo-smoke.py` and keep the `dc47cc7` 1,000/10,000 scale dataset untouched per audit gate.
+
+## 2026-12-28 — Final release guardrails and evidence decisions
+
+- Preserve production frontend `https://pragya-web-seven.vercel.app/` and API `https://pragya-api.vercel.app/`; deploy only to their existing Vercel projects. Keep the existing Neon database and production environment values unchanged unless a verified correction is required. Keep prior production deployments available for rollback. Do not promote while `/health` or `/ready` is non-200 or live integration checks are incomplete.
+- Keep the Rust/Python parity result attached to exact commit `ddcbad9818e4f6fd4e622bf9717eb067adf6d362` and CI run `52183769933`. The evidence establishes rules parity and locked Linux dependency resolution only; it is not backend runtime, security or production model validation.
+- Live integration fixtures use only explicitly authorized synthetic tenants and reserved example contact values. Tests may append synthetic leads, tasks, views and risk events in the configured Neon database; they do not delete existing data. Do not run while production health is failing or without confirmed synthetic credentials.
+- Cost sheet uses a dated public-price lower-bound estimate because the existing account plans/invoices are unavailable. It does not authorize an upgrade or represent actual project spend.

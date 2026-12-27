@@ -1,32 +1,40 @@
 # AI integration and release evidence
 
-Updated 2026-12-28. This records source and test status; it is not a release certification. Independent audit remains **PENDING**.
+Updated 2026-12-28 for frontend/AI candidate `ddcbad9818e4f6fd4e622bf9717eb067adf6d362`. This is source/test evidence, not a release certification. Independent audit remains **PENDING**.
 
-## Implemented candidate
+## Implemented AI candidate
 
-- The offline Python evaluation uses synthetic staff-session windows only. It retains the normal-only training split, validation selection and held-out report. Its measured metrics are not production performance.
-- Rust inference candidate is in `api/src/risk/inference.rs` and delegates rule thresholds to `api/src/risk_rules.rs`. It validates aligned UTC 15-minute windows, emits flagged advisory events, records rule names and feature deviations, and hashes tenant/session/window/model identity for deduplication.
-- Shared parity cases and tests are in `ml/fixtures/risk_rules_parity.json`, `ml/tests/test_rust_rules_parity.py`, and `api/tests/risk_rules_parity.rs`.
-- Backend-owned telemetry extraction, restricted-role risk persistence and audit code exists in the separate shared deployment checkout. It has not been merged with this branch or verified against the database.
-- The existing risk UI renders the backend `RiskEvent` shape and arbitrary explanation fields. No frontend source change was needed for the agreed risk response fields.
+- `api/src/risk/inference.rs` is the Rust rules inference adapter. It validates finite, nonnegative session-window features, enforces a UTC-aligned 15-minute window, delegates thresholds to the existing Rust rules, emits flagged events only, provides advisory/explainability fields and creates a stable tenant/session/window/model deduplication key.
+- The shared fixture is `ml/fixtures/risk_rules_parity.json`; Python reference test is `ml/tests/test_rust_rules_parity.py`; Rust parity test is `api/tests/risk_rules_parity.rs`.
+- The offline evaluation uses generated staff-session behavior only. Its metrics in [`ML_EVALUATION.md`](ML_EVALUATION.md) are synthetic held-out measurements, not live production quality. No student scoring is performed. Alerts are advisory and must not trigger access or disciplinary actions.
+- Backend owner reports telemetry extraction and atomic risk/audit persistence in a separate integration worktree. Those files and interfaces have not been merged into this candidate. The shared handoff records the owner-reported contract; production behavior remains unverified.
 
-## Evidence
+## Verified evidence
 
 | Check | Result | Evidence boundary |
 |---|---|---|
-| Python reference on shared feature/explanation fixture | PASS, 1 test | Local Python environment; does not execute Rust or backend integration |
-| Rust parity test | NOT RUN | Offline Cargo cannot resolve `axum`; Linux workflow is prepared but has not run |
-| Linux parity workflow | PREPARED, NOT EXECUTED | `.github/workflows/risk-parity.yml`; push could not authenticate from this environment |
-| Live risk producer Playwright test | PREPARED, NOT EXECUTED | Authenticated synthetic read traffic, closed quarter-hour and two manager tenants required |
-| Existing production frontend root | HTTP 200 | Returned HTML; this does not verify API-backed workflows |
-| Production API `/health`, `/ready` | HTTP 500, HTTP 500 | Live probe on 2026-12-28; production is not ready |
-| Production promotion | NOT DONE | No unverified frontend was promoted |
-| Three-minute video | NOT RECORDED | Script is prepared; capture requires a passing integrated live release |
+| Rust and Python rules/explanation parity | PASS: Rust 2 tests; Python reference 1 test | [GitHub Actions run 52183769933](https://github.com/veenit-cell/PRAGYA/actions/runs/52183769933), exact head `ddcbad9818e4f6fd4e622bf9717eb067adf6d362`; Linux also passed committed-lock `cargo metadata --locked`. |
+| Svelte diagnostics | PASS: 0 errors, 0 warnings | `cd web; npm.cmd run check` on the candidate. |
+| Frontend production build | PASS | `cd web; npm.cmd run build` on the candidate. |
+| Node UI/contract suite | PASS: 25/25 | `cd web; node --test --test-isolation=none tests/*.test.mjs`. |
+| Desktop/mobile browser regression | PASS: 16/16 | `cd web; npx.cmd playwright test --config=playwright.config.ts`; client-only preview and route-stubbed API tests, not live backend. |
+| Live telemetry-to-risk test | PREPARED, NOT EXECUTED | `web/tests/live/risk-telemetry.spec.ts`; requires healthy API, approved source network, two authorized synthetic managers in distinct tenants, a synthetic lead and up to 30 minutes for a closed-window run. |
+| Full live authentication/CRM/timeline/analytics/risk test | PREPARED, NOT EXECUTED | `web/tests/live/full-integration.spec.ts`; this runner's real manager login returned HTTP 403 `approved source network required`. Requires approved office-network/registered-device runner plus authorized synthetic account/lead. |
+| Live public intake browser flows | PASS: 2/2 | `admissions.spec.ts` and `ingress.spec.ts` against the existing production frontend URL; masked receipt, form clearing, allocation response and unauthenticated staff denial passed. Three reserved synthetic submissions were exercised; no database query was made. |
+| Public production frontend | HTTP 200 | Root HTML probe only; does not verify app workflows. |
+| Public production API `/health`, `/ready` | HTTP 200, HTTP 200 | Latest direct probe returned `database: connected` after Codex 1 deployment `dpl_927qcxSkPfMX1u3ooNnbUjujRppq`; frontend same-origin `/api/health` and `/api/ready` also returned 200. |
+| Frontend promotion / demo recording | NOT DONE / NOT RECORDED | No frontend candidate promotion was made and no recording exists. |
 
-The opt-in live fixture in `web/tests/live/risk-telemetry.spec.ts` logs into two configured synthetic manager accounts through the normal authentication route, obtains the primary session id from its signed cookie for test assertions, records 80 authenticated lead-detail views within one UTC quarter-hour, waits for that window to close, then verifies the advisory event, audit linkage, stable event IDs after a repeated producer call, and absence of that event/session in the other tenant. It changes no lead fields and sends no channel action. It can take up to 15 minutes for the synthetic bucket to close.
+## Live telemetry test fixture and safety boundary
+
+The controlled risk test opens authenticated sessions using the configured synthetic managers, waits for a new UTC quarter-hour, records 80 authenticated views of the configured synthetic lead, waits for the window to close, then reads the manager risk and audit APIs. It checks rules-only explanation, source and trigger, risk/audit linkage, exactly one audit row after replay, stable event IDs and cross-tenant absence. It sends no channel message and changes no lead fields. Because it may wait for the next quarter-hour and then for that full window to close, the run can take nearly 30 minutes plus overhead. It uses an existing Neon database if run at the production URL and leaves synthetic access-audit telemetry/risk evidence; use only an explicitly authorized synthetic tenant and retain those records for review.
+
+The run instructions and environment variable names are in [`web/tests/live/README.md`](../web/tests/live/README.md). Never put credentials in Git or the evidence report. Do not run while API `/health` or `/ready` is non-200.
 
 ## Integration blockers
 
-The backend snapshot currently exports flat `risk_inference`, `risk_telemetry` and `risk_store` modules while the agreed isolated adapter path is `api/src/risk/inference.rs`. Its inference explanation currently omits `source` and triggered `rules`; its manager risk read invokes batch publication as a side effect. The live test checks these contract points. Resolve the module/interface and response shape with the backend owner before treating AI integration as complete.
-
-The production API health endpoints returned HTTP 500 during this check. The Linux workflow is committed locally but cannot run until the branch is pushed from an authenticated GitHub environment. The exact action is `git push origin feat/frontend-ai-completion` in that environment; the workflow then downloads Cargo and Python dependencies and runs both parity suites. Live integration additionally needs these environment variables set to authorized synthetic values: `PRAGYA_LIVE_MUTATIONS=true`, `PRAGYA_TEST_WEB_ORIGIN`, `PRAGYA_TEST_TENANT`, `PRAGYA_TEST_EMAIL`, `PRAGYA_TEST_PASSWORD`, `PRAGYA_TEST_DEVICE_TOKEN`, `PRAGYA_TEST_LEAD_ID`, `PRAGYA_CROSS_TENANT`, `PRAGYA_CROSS_TENANT_EMAIL`, `PRAGYA_CROSS_TENANT_PASSWORD`, and `PRAGYA_CROSS_TENANT_DEVICE_TOKEN`. Do not place their values in Git or this report.
+1. Production API health/readiness now return HTTP 200 with database connected. This runner's manager login is rejected with HTTP 403 `approved source network required`; authenticated CRM/timeline/analytics/risk tests must run from an approved office-network/registered-device environment. Do not widen the approved CIDR to make this runner pass.
+2. The production frontend `/api/health` and `/api/ready` proxy paths return 200 and live public intake passed, but the authenticated live suite has not run. AI risk-event production, cross-tenant isolation, atomic deduplication and audit linkage remain unverified. Risk telemetry test also requires a second synthetic manager in a different tenant; those credentials are not present in the available protected demo credential file.
+3. The frontend/AI candidate does not yet contain the backend owner's telemetry consumer/store/auth revision. Merge requires the backend owner's canonical source and manifest/lock resolution; do not copy this branch's `api/Cargo.lock` into a backend manifest with different dependencies without regenerating it.
+4. Existing production URLs and Neon data must be preserved. Promote the frontend only after the authenticated live tests pass against the reviewed integrated contract. Keep rollback available in the existing Vercel deployment history.
+5. The demo video is not recorded. Record it only after the integrated live flow passes; keep it local for owner review.
