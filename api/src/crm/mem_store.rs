@@ -374,6 +374,7 @@ impl CrmRepository for MemCrmStore {
                 target_user.tenant_id,
                 target_user.team_id,
                 target_user.active,
+                target_user.role,
             )?;
 
             stored.lead.owner_id = Some(target_user.id);
