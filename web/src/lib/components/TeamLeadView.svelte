@@ -22,6 +22,7 @@
 		type MaskedLead
 	} from '#lib/types.ts';
 	import { eligibleTeamCounsellors } from '#lib/utils/teamScope.ts';
+	const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 	let leads = $state<MaskedLead[]>([]);
 	let totalInScope = $state(0);
@@ -39,6 +40,9 @@
 	let stageError = $state<string | null>(null);
 
 	let teamCounsellors = $derived(eligibleTeamCounsellors(SYNTHETIC_STAFF, selectedLead?.team_id));
+	let visibleOwnerIds = $derived(
+		[...new Set(leads.filter((lead) => lead.team_id === selectedLead?.team_id && lead.owner_id).map((lead) => lead.owner_id as string))]
+	);
 
 	let scopedPreviewAll = $derived(
 		workspaceUi.previewMode
@@ -129,6 +133,10 @@
 		e.preventDefault();
 		if (!selectedLead || !targetOwnerId.trim()) {
 			assignError = 'Select or enter a target counsellor UUID.';
+			return;
+		}
+		if (!workspaceUi.previewMode && !UUID_PATTERN.test(targetOwnerId.trim())) {
+			assignError = 'Enter a valid counsellor UUID.';
 			return;
 		}
 		assignFeedback = null;
@@ -294,8 +302,15 @@
 									type="text"
 									bind:value={targetOwnerId}
 									placeholder="Target counsellor UUID"
+									list="visible-team-owners"
 									disabled={assigning}
 								/>
+								<datalist id="visible-team-owners">
+									{#each visibleOwnerIds as ownerId}
+										<option value={ownerId}></option>
+									{/each}
+								</datalist>
+								<p class="muted caption">Suggestions are owners on this loaded page. The server validates active team membership.</p>
 							{/if}
 						</div>
 						<button

@@ -474,6 +474,10 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		await page.goto('/team-lead');
 		const ownerInput = page.getByLabel('Counsellor');
 		await expect(ownerInput).toHaveValue(southCounsellorId);
+		await ownerInput.fill('not-a-uuid');
+		await page.getByRole('button', { name: 'Assign Lead' }).click();
+		await expect(page.getByText('Enter a valid counsellor UUID.')).toBeVisible();
+		await ownerInput.fill(southCounsellorId);
 		await page.getByRole('button', { name: 'Assign Lead' }).click();
 		await expect(page.getByText(/HTTP 403: Cross-team assignment denied/)).toBeVisible();
 	});
