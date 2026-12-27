@@ -501,4 +501,52 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		await expect(page.getByRole('heading', { name: 'Loaded Leads Funnel' })).toBeVisible();
 		await expect(page.getByText('Showing stage counts for 1 loaded lead out of 67 in scope.')).toBeVisible();
 	});
+
+	test('Current session, scoped counsellor directory, and complete manager aggregate use API responses', async ({ page }) => {
+		let failLeadList = false;
+		const lead = {
+			id: '00000000-0000-4000-8000-000000000111',
+			tenant_id: '00000000-0000-4000-8000-000000000002',
+			team_id: '00000000-0000-4000-8000-000000000003',
+			owner_id: '00000000-0000-4000-8000-000000000004',
+			display_name: 'Synthetic Masked Lead', programme: 'B.Tech', source: 'web_form',
+			stage: 'new', masked_phone: '+91-******0111', masked_email: null,
+			created_at: '2026-12-28T00:00:00Z', updated_at: '2026-12-28T00:00:00Z'
+		};
+		await page.route('**/api/**', async (route) => {
+			const path = new URL(route.request().url()).pathname;
+			if (path === '/api/leads' && failLeadList) {
+				return route.fulfill({ status: 503, contentType: 'application/json',
+					body: JSON.stringify({ error: 'database_unavailable', message: 'Lead list unavailable' }) });
+			}
+			const body = path === '/api/auth/me'
+				? { authenticated: true, user_id: lead.owner_id, tenant_id: lead.tenant_id,
+					team_id: lead.team_id, role: 'manager', expires_at: '2026-12-29T00:00:00Z' }
+				: path === '/api/leads'
+					? { items: [lead], limit: 50, offset: 0, total_in_scope: 67 }
+					: path === '/api/counsellors'
+						? { items: [{ id: lead.owner_id, display_name: 'Active Team Counsellor', team_id: lead.team_id }] }
+						: path === '/api/manager/analytics'
+							? { total_leads: 67, stage_counts: [
+								{ stage: 'new', count: 20 }, { stage: 'contacted', count: 17 },
+								{ stage: 'qualified', count: 10 }, { stage: 'counselling_scheduled', count: 8 },
+								{ stage: 'application_started', count: 6 }, { stage: 'enrolled', count: 4 },
+								{ stage: 'closed_lost', count: 2 }
+							] }
+							: { items: [] };
+			await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+		});
+		await page.goto('/team-lead');
+		await expect(page.getByText('Session Active (manager)')).toBeVisible();
+		await expect(page.getByLabel('Counsellor')).toHaveValue(lead.owner_id);
+		await expect(page.getByRole('option', { name: 'Active Team Counsellor' })).toBeAttached();
+		await page.goto('/manager');
+		await expect(page.getByRole('heading', { name: 'Aggregate Admissions Funnel' })).toBeVisible();
+		await expect(page.getByText('Server aggregate across 67 tenant leads.')).toBeVisible();
+		await expect(page.getByRole('progressbar', { name: 'New: 20 of 67 tenant leads' })).toBeVisible();
+		failLeadList = true;
+		await page.getByRole('button', { name: 'Refresh Manager View' }).click();
+		await expect(page.getByText('The lead list is unavailable; funnel totals below are from the manager analytics API.')).toBeVisible();
+		await expect(page.getByRole('progressbar', { name: 'New: 20 of 67 tenant leads' })).toBeVisible();
+	});
 });

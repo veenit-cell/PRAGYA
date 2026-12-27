@@ -4,6 +4,7 @@
 		ApiClientError,
 		fetchLeads,
 		fetchManagerAudit,
+		fetchManagerAnalytics,
 		fetchManagerRisk,
 		updateRiskDisposition
 	} from '#lib/api/client.ts';
@@ -23,6 +24,7 @@
 		type AuditEvent,
 		type DeviceRecord,
 		type MaskedLead,
+		type ManagerAnalyticsResponse,
 		type RiskDispositionUpdateValue,
 		type RiskEvaluationSummary,
 		type RiskEvent
@@ -35,6 +37,8 @@
 	let leads = $state<MaskedLead[]>([]);
 	let totalLeads = $state<number | null>(null);
 	let leadsError = $state<string | null>(null);
+	let analytics = $state<ManagerAnalyticsResponse | null>(null);
+	let analyticsError = $state<string | null>(null);
 
 	let devices = $state<DeviceRecord[]>([]);
 	let auditEvents = $state<AuditEvent[]>([]);
@@ -51,6 +55,14 @@
 	function isAccessDenial(msg: string | null): boolean {
 		return isAccessDenialMessage(msg);
 	}
+	function isValidAnalytics(value: ManagerAnalyticsResponse): boolean {
+		return Number.isInteger(value.total_leads) && value.total_leads >= 0 &&
+			Array.isArray(value.stage_counts) && value.stage_counts.length === PIPELINE_STAGES.length &&
+			new Set(value.stage_counts.map((row) => row.stage)).size === PIPELINE_STAGES.length &&
+			value.stage_counts.every((row) =>
+				PIPELINE_STAGES.some((stage) => stage.id === row.stage) && Number.isInteger(row.count) && row.count >= 0
+			);
+	}
 
 	let funnelCounts = $derived(
 		workspaceUi.previewMode
@@ -62,10 +74,11 @@
 			: PIPELINE_STAGES.map((s) => ({
 					id: s.id,
 					label: s.label,
-					count: leads.filter((l) => l.stage === s.id).length
+					count: analytics?.stage_counts.find((row) => row.stage === s.id)?.count ?? leads.filter((l) => l.stage === s.id).length
 				}))
 	);
-	let funnelIsPartial = $derived(!workspaceUi.previewMode && totalLeads !== null && leads.length < totalLeads);
+	let funnelIsPartial = $derived(!workspaceUi.previewMode && analytics === null && totalLeads !== null && leads.length < totalLeads);
+	let funnelDenominator = $derived(analytics?.total_leads ?? leads.length);
 
 	let activeAuditSlice = $derived(auditEvents.slice(0, 50));
 	let auditDisplay = $derived(
@@ -83,6 +96,8 @@
 			leads = workspaceUi.allPreviewLeads;
 			totalLeads = leads.length;
 			leadsError = null;
+			analytics = null;
+			analyticsError = null;
 			devices = SYNTHETIC_DEVICES;
 			auditEvents = SYNTHETIC_AUDIT_EVENTS;
 			auditError = null;
@@ -95,11 +110,13 @@
 
 		loading = true;
 		leadsError = null;
+		analyticsError = null;
 		auditError = null;
 		riskError = null;
 
-		const [leadsRes, auditRes, riskRes] = await Promise.allSettled([
+		const [leadsRes, analyticsRes, auditRes, riskRes] = await Promise.allSettled([
 			fetchLeads({ limit: 50, offset: 0 }),
+			fetchManagerAnalytics(),
 			fetchManagerAudit(20),
 			fetchManagerRisk()
 		]);
@@ -118,6 +135,17 @@
 				err instanceof ApiClientError
 					? `HTTP ${err.status}: ${err.message}`
 					: 'Unable to load tenant funnel.';
+		}
+
+		if (analyticsRes.status === 'fulfilled' && isValidAnalytics(analyticsRes.value)) {
+			analytics = analyticsRes.value;
+			totalLeads = analytics.total_leads;
+		} else {
+			analytics = null;
+			const err = analyticsRes.status === 'rejected' ? analyticsRes.reason : null;
+			analyticsError = err instanceof ApiClientError
+				? `Full aggregate unavailable (HTTP ${err.status}). Showing loaded records only.`
+				: 'Full aggregate unavailable. Showing loaded records only.';
 		}
 
 		if (auditRes.status === 'fulfilled') {
@@ -263,10 +291,15 @@
 				<p class="muted caption">
 					{#if funnelIsPartial}
 						Showing stage counts for {leads.length} loaded {leads.length === 1 ? 'lead' : 'leads'} out of {totalLeads} in scope.
+					{:else if analytics}
+						Server aggregate across {analytics.total_leads} tenant leads.
 					{:else}
 						Derived from {leads.length} fetched tenant records.
 					{/if}
 				</p>
+				{#if analyticsError && !workspaceUi.previewMode}
+					<p class="muted caption" role="status">{analyticsError}</p>
+				{/if}
 			</div>
 			<button type="button" class="btn btn-secondary" onclick={loadManagerWorkspace} disabled={loading}>
 				{loading ? 'Refreshing...' : 'Refresh Manager View'}
@@ -275,7 +308,7 @@
 
 		{#if loading}
 			<StatusState kind="loading" message="Loading aggregate admissions funnel..." />
-		{:else if leadsError}
+		{:else if leadsError && !analytics}
 			<StatusState
 				kind={isAccessDenial(leadsError) ? 'denied' : 'error'}
 				title={isAccessDenial(leadsError) ? 'Manager Access Restricted' : 'Unable to Load Funnel'}
@@ -283,12 +316,15 @@
 				onRetry={loadManagerWorkspace}
 			/>
 		{:else}
+			{#if leadsError}
+				<p class="muted caption" role="status">The lead list is unavailable; funnel totals below are from the manager analytics API.</p>
+			{/if}
 			<div class="funnel-grid">
 				{#each funnelCounts as row}
 					<div class="funnel-cell">
 						<span class="muted">{row.label}</span>
 						<strong>{row.count}</strong>
-						<progress value={row.count} max={Math.max(1, leads.length)} aria-label={`${row.label}: ${row.count} of ${leads.length} loaded leads`}></progress>
+						<progress value={row.count} max={Math.max(1, funnelDenominator)} aria-label={`${row.label}: ${row.count} of ${funnelDenominator} ${analytics ? 'tenant' : 'loaded'} leads`}></progress>
 					</div>
 				{/each}
 			</div>

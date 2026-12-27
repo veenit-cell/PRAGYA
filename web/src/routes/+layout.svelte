@@ -1,12 +1,32 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import '../app.css';
 	import { page } from '$app/state';
+	import { ApiClientError, fetchCurrentSession } from '#lib/api/client.ts';
 	import { workspaceUi } from '#lib/stores/workspace.svelte.ts';
 
 	let { children } = $props();
 
 	let mobileNavOpen = $state(false);
 	let notificationsOpen = $state(false);
+
+	onMount(() => {
+		void (async () => {
+			try {
+				const session = await fetchCurrentSession();
+				if (workspaceUi.sessionStatus !== 'unknown') return;
+				if (session.authenticated === true) {
+					workspaceUi.setSessionAuthenticated(session.role, 'Verified server session.');
+				}
+			} catch (err) {
+				if (workspaceUi.sessionStatus !== 'unknown') return;
+				if (err instanceof ApiClientError) {
+					if (err.status === 401) workspaceUi.clearSession('unauthenticated');
+					else if (err.status === 403) workspaceUi.applyHttpDenial(err.status, err.code, err.message);
+				}
+			}
+		})();
+	});
 
 	const routeTitles: Record<string, string> = {
 		'/': 'Dashboard & Counsellor',

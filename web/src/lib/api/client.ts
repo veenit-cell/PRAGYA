@@ -12,7 +12,10 @@ import {
 	type RiskDispositionUpdateValue,
 	type RiskEvaluationSummary,
 	type RiskEvent,
-	type TaskSummary
+	type TaskSummary,
+	type StaffSessionResponse,
+	type CounsellorSummary,
+	type ManagerAnalyticsResponse
 } from '#lib/types.ts';
 
 export class ApiClientError extends Error {
@@ -94,16 +97,29 @@ export async function fetchReadiness(): Promise<{
 	return { ok: res.ok, status: res.status, data };
 }
 
+export async function fetchCurrentSession(): Promise<StaffSessionResponse> {
+	return requestJson<StaffSessionResponse>('/api/auth/me');
+}
+
 export async function loginStaff(
 	tenantSlug: string,
 	email: string,
 	password: string,
 	deviceToken: string
-): Promise<Record<string, unknown>> {
-	return requestJson('/api/auth/login', {
+): Promise<StaffSessionResponse> {
+	return requestJson<StaffSessionResponse>('/api/auth/login', {
 		method: 'POST',
 		body: JSON.stringify({ tenant_slug: tenantSlug, email, password, device_token: deviceToken })
 	});
+}
+
+export async function fetchCounsellors(teamId?: string): Promise<{ items: CounsellorSummary[] }> {
+	const query = teamId ? `?team_id=${encodeURIComponent(teamId)}` : '';
+	return requestJson<{ items: CounsellorSummary[] }>(`/api/counsellors${query}`);
+}
+
+export async function fetchManagerAnalytics(): Promise<ManagerAnalyticsResponse> {
+	return requestJson<ManagerAnalyticsResponse>('/api/manager/analytics');
 }
 
 export async function logoutStaff(): Promise<void> {

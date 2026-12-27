@@ -176,6 +176,9 @@ test('client API operations match OpenAPI P0-009-2026-12-27-1 paths, clamping, a
 
 test('validateApiProxyPath allows OpenAPI routes and blocks traversal or unknown routes', () => {
 	assert.deepEqual(validateApiProxyPath('health'), { ok: true, normalizedPath: 'health' });
+	for (const route of ['auth/me', 'counsellors', 'manager/analytics']) {
+		assert.deepEqual(validateApiProxyPath(route), { ok: true, normalizedPath: route });
+	}
 	assert.deepEqual(validateApiProxyPath('/leads/abc-123/tasks/def-456/complete/'), {
 		ok: true,
 		normalizedPath: 'leads/abc-123/tasks/def-456/complete'

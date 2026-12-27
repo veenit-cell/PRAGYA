@@ -195,6 +195,26 @@ export interface HealthPayload {
 	error?: string;
 }
 
+export interface StaffSessionResponse {
+	authenticated: true;
+	user_id: string;
+	tenant_id: string;
+	team_id: string | null;
+	role: Role;
+	expires_at: string;
+}
+
+export interface CounsellorSummary {
+	id: string;
+	display_name: string;
+	team_id: string | null;
+}
+
+export interface ManagerAnalyticsResponse {
+	total_leads: number;
+	stage_counts: Array<{ stage: LeadStage; count: number }>;
+}
+
 export interface StaffMemberRef {
 	id: string;
 	display_name: string;
