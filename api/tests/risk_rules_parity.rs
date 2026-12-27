@@ -46,7 +46,10 @@ fn python_fixture_matches_rust_rules_and_explainability() {
             let rules: Vec<String> =
                 serde_json::from_value(result.explanation["rules"].clone()).unwrap();
             assert_eq!(rules, case.rules, "{}", case.name);
-            assert_eq!(result.explanation["observed_deviations"], case.explanation);
+            assert_eq!(
+                result.explanation["observed_deviations"],
+                Value::Array(case.explanation)
+            );
         }
     }
 }
