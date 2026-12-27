@@ -39,6 +39,42 @@ import {
 import { resolveAuditLedgerDisplay } from '../src/lib/utils/auditState.ts';
 import { validateApiProxyPath } from '../src/lib/utils/proxy.ts';
 import { eligibleTeamCounsellors } from '../src/lib/utils/teamScope.ts';
+import { resolveClientIp } from '../src/lib/utils/clientIp.ts';
+
+test('client IP resolution trusts Vercel address headers and falls back safely', () => {
+	const socketAddress = () => '127.0.0.1';
+	assert.equal(
+		resolveClientIp(
+			true,
+			new Headers({ 'x-vercel-forwarded-for': '198.51.100.24', 'x-real-ip': '198.51.100.25' }),
+			socketAddress
+		),
+		'198.51.100.24'
+	);
+	assert.equal(
+		resolveClientIp(true, new Headers({ 'x-real-ip': '198.51.100.25' }), socketAddress),
+		'198.51.100.25'
+	);
+	assert.equal(
+		resolveClientIp(
+			true,
+			new Headers({
+				'x-vercel-forwarded-for': '198.51.100.24, 10.0.0.2',
+				'x-real-ip': '198.51.100.25'
+			}),
+			socketAddress
+		),
+		'198.51.100.25'
+	);
+	assert.equal(
+		resolveClientIp(
+			false,
+			new Headers({ 'x-vercel-forwarded-for': '203.0.113.99', 'x-real-ip': '203.0.113.98' }),
+			socketAddress
+		),
+		'127.0.0.1'
+	);
+});
 
 test('timeline client maps current backend entries to the published UI interaction shape', async () => {
 	const originalFetch = globalThis.fetch;

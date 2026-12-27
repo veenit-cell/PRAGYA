@@ -1,4 +1,5 @@
 import { validateApiProxyPath } from '#lib/utils/proxy.ts';
+import { resolveClientIp } from '#lib/utils/clientIp.ts';
 import type { RequestHandler } from './$types';
 
 const env =
@@ -12,12 +13,8 @@ async function signClientIp(
 	request: Request,
 	getClientAddress: () => string
 ): Promise<{ ip: string; signature: string } | null> {
-	// Vercel overwrites this platform header. For the local Node adapter, use the
-	// socket address supplied by SvelteKit rather than caller-controlled headers.
-	const ip = env.VERCEL
-		? request.headers.get('x-vercel-forwarded-for')?.trim()
-		: getClientAddress();
-	if (!ip || ip.includes(',') || !API_CLIENT_IP_SIGNING_KEY) return null;
+	const ip = resolveClientIp(Boolean(env.VERCEL), request.headers, getClientAddress);
+	if (!ip || !API_CLIENT_IP_SIGNING_KEY) return null;
 	const key = await crypto.subtle.importKey(
 		'raw',
 		new TextEncoder().encode(API_CLIENT_IP_SIGNING_KEY),
