@@ -1,6 +1,6 @@
 # Synthetic staff-session advisory evaluation — 2026-12-28
 
-This is a local experiment on project-generated staff-session telemetry. It contains no real staff or student records, no contacts, and no student lead score. The current live producer work is an isolated inference/write-interface module with an in-memory contract test; it has no database adapter, live telemetry consumer, or manager-alert publishing path. Generated labels describe four synthetic anomaly scenarios and cannot establish real-world detection performance.
+This is a local experiment on project-generated staff-session telemetry. It contains no real staff or student records, no contacts, and no student lead score. The isolated frontend/AI branch contains a rules scorer and parity adapter. Codex 1 has added a separate in-progress backend telemetry consumer and atomic risk writer in the shared deployment worktree, but its module contract is not yet integrated with this branch and no database-backed producer run has been verified. Generated labels describe four synthetic anomaly scenarios and cannot establish real-world detection performance.
 
 ## Reproduction
 
@@ -24,4 +24,4 @@ The Isolation Forest and its threshold were fit/tuned using train and validation
 | Isolation Forest | 0.800 | 1.000 | 0.083 | 0.889 | 0.902 |
 | Rules baseline / selected fallback | 1.000 | 0.400 | 0.000 | 0.571 | 0.550 |
 
-The low selected recall is a material limitation. The model has stronger recall on this synthetic holdout but exceeded the validation false-positive guard. Do not use either output for access control, discipline, or operational risk decisions. Per-alert explanations report observed feature deviations from training medians and IQRs; they are descriptive, not causal. The manager UI must receive authorized, tenant-scoped live risk records from the backend before displaying operational alerts.
+The low selected recall is a material limitation. The model has stronger recall on this synthetic holdout but exceeded the validation false-positive guard. Do not use either output for access control, discipline, or operational risk decisions. Per-alert explanations report observed feature deviations from training medians and IQRs; they are descriptive, not causal. The manager UI must receive authorized, tenant-scoped live risk records from the integrated backend before displaying operational alerts. No production detection quality is established by this evaluation.

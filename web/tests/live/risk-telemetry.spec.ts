@@ -123,6 +123,15 @@ test('authenticated synthetic telemetry publishes one audited risk event per clo
 			.filter((item: { session_id: string }) => item.session_id === primaryLogin.auth.sessionId)
 			.map((item: { id: string }) => item.id).sort();
 		expect(secondItems).toEqual(produced.map((event: { id: string }) => event.id).sort());
+		const auditAfterReplay = await primaryApi.get('/api/manager/audit?limit=50', { headers: primaryHeaders });
+		expect(auditAfterReplay.status(), await auditAfterReplay.text()).toBe(200);
+		const replayAuditItems = (await auditAfterReplay.json()).items;
+		for (const event of produced) {
+			const linked = replayAuditItems.filter((audit: { resource_id: string; action: string }) =>
+				audit.resource_id === event.id && audit.action === 'advisory_risk_event_created'
+			);
+			expect(linked).toHaveLength(1);
+		}
 
 		const otherTenantRead = await otherApi.get('/api/manager/risk?limit=50', { headers: otherHeaders });
 		expect(otherTenantRead.status(), await otherTenantRead.text()).toBe(200);
