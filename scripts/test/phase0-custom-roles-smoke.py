@@ -84,6 +84,8 @@ try:
     raw='phase2.synthetic@example.org'
     payload={'display_name':'Synthetic Transaction Probe','programme':'Sample','source':'test','email':raw,'consent_channels':['email']}
     expect(http('/intake','POST',dict(payload,email=''))[0],400)
+    expect(http('/intake','POST',dict(payload,email='a@@example.org'))[0],400)
+    expect(http('/intake','POST',dict(payload,email='',phone='call-me-1234567890'))[0],400)
     expect(sql(owner,counts),initial)
     sql(owner,'ALTER TABLE student_pii ADD CONSTRAINT phase2_test_reject_contact CHECK (false) NOT VALID;')
     expect(http('/intake','POST',payload)[0],503)
@@ -96,6 +98,9 @@ try:
     expect(sql(owner,"SELECT (encrypted_email IS NOT NULL AND email_nonce IS NOT NULL AND masked_email IS NOT NULL) FROM student_pii WHERE lead_id='"+lead['id']+"';"),'t')
     print('PASS invalid intake leaves state unchanged; forced vault write failure rolls back lead and consent; retry commits a masked, allocated lead',flush=True)
     headers={'x-pragya-dev-tenant':lead['tenant_id'],'x-pragya-dev-user':'20260002-0000-0000-0000-000000000001','x-pragya-dev-role':'manager'}
+    manager_id=headers['x-pragya-dev-user']
+    expect(http('/leads/'+lead['id']+'/assign','POST',{'owner_id':manager_id},headers)[0],400)
+    expect(sql(owner,"SELECT owner_id FROM leads WHERE id='"+lead['id']+"';"),lead['owner_id'])
     code,detail=http('/leads/'+lead['id'],headers=headers)
     expect(code,200)
     expect(detail['lead']['masked_email'],lead['masked_email'])
