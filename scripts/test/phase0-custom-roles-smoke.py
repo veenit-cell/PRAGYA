@@ -105,6 +105,10 @@ try:
     expect(code,200)
     expect(detail['lead']['masked_email'],lead['masked_email'])
     expect(http('/leads/'+lead['id']+'/stage','PATCH',{'stage':'contacted'},headers)[0],200)
+    persisted_stage="SELECT stage FROM leads WHERE id='"+lead['id']+"';"
+    expect(sql(owner,persisted_stage),'contacted')
+    expect(http('/leads/'+lead['id']+'/stage','PATCH',{'stage':'enrolled'},headers)[0],422)
+    expect(sql(owner,persisted_stage),'contacted')
     expect(http('/leads?limit=51',headers=headers)[0],400)
     expect(http('/leads/'+lead['id'],headers=dict(headers,**{'x-pragya-dev-tenant':'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'}))[0],404)
     expect(http('/leads')[0],401)
