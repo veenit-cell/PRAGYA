@@ -62,7 +62,7 @@
 		idempotencyKey: string;
 	} | null>(null);
 	let newTaskTitle = $state('');
-	let newTaskDue = $state('2026-12-28');
+	let newTaskDue = $state(new Date(Date.now() + 86_400_000).toISOString().slice(0, 10));
 	let savingTask = $state(false);
 	let completingTaskId = $state<string | null>(null);
 	let taskFeedback = $state<string | null>(null);
@@ -202,7 +202,7 @@
 		} catch (err) {
 			interactions = [];
 			if (err instanceof ApiClientError && (err.status === 404 || err.status === 501)) {
-				timelineError = 'Timeline endpoint pending Phase 4 backend implementation.';
+				timelineError = 'Timeline endpoint is unavailable on this deployment.';
 			} else if (err instanceof ApiClientError) {
 				timelineError = `HTTP ${err.status}: ${err.message}`;
 			} else {
@@ -288,7 +288,9 @@
 			});
 			interactions = [created, ...interactions];
 			lastFailedAction = null;
-			actionFeedback = `Dispatched ${channel} event (${created.status}).`;
+			actionFeedback = created.is_simulated
+				? `Recorded simulated ${channel} event (${created.status}); no external delivery.`
+				: `Recorded ${channel} event (${created.status}).`;
 			workspaceUi.recordFollowUp(Date.now() - taskStartMs, false);
 		} catch (err) {
 			workspaceUi.recordFollowUp(Date.now() - taskStartMs, true);
@@ -297,8 +299,8 @@
 				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
 			}
 			timelineError =
-				err instanceof ApiClientError && (err.status === 404 || err.status === 501)
-					? 'Channel dispatch pending Phase 4 backend implementation.'
+					err instanceof ApiClientError && (err.status === 404 || err.status === 501)
+					? 'Channel action endpoint is unavailable on this deployment.'
 					: err instanceof ApiClientError
 						? `HTTP ${err.status}: ${err.message}`
 						: 'Channel dispatch failed.';
@@ -347,10 +349,12 @@
 			return;
 		}
 		const targetDue = new Date(`${newTaskDue}T23:59:59Z`);
-		const dueIso = (targetDue.getTime() <= Date.now()
-			? new Date(Date.now() + 3_600_000)
-			: targetDue
-		).toISOString();
+		if (!Number.isFinite(targetDue.getTime()) || targetDue.getTime() <= Date.now()) {
+			taskError = 'Choose a future follow-up date.';
+			workspaceUi.recordFollowUp(Date.now() - taskStartMs, true);
+			return;
+		}
+		const dueIso = targetDue.toISOString();
 
 		if (workspaceUi.previewMode) {
 			const created: TaskSummary = {

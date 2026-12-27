@@ -8,6 +8,8 @@ import {
 	clearDuplicateReview,
 	completeLeadTask,
 	createLeadTask,
+	dispatchChannelAction,
+	fetchLeadTimeline,
 	fetchLeads,
 	loginStaff,
 	logoutStaff,
@@ -37,6 +39,88 @@ import {
 import { resolveAuditLedgerDisplay } from '../src/lib/utils/auditState.ts';
 import { validateApiProxyPath } from '../src/lib/utils/proxy.ts';
 import { eligibleTeamCounsellors } from '../src/lib/utils/teamScope.ts';
+import { resolveClientIp } from '../src/lib/utils/clientIp.ts';
+import { POST as proxyPost } from '../src/routes/api/[...path]/+server.ts';
+
+test('API proxy preserves bodyless 204, 205, and 304 upstream responses', async () => {
+	const path = 'leads/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/tasks/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/complete';
+	for (const status of [204, 205, 304]) {
+		const response = await proxyPost({
+			params: { path },
+			url: new URL(`https://pragya.test/api/${path}`),
+			request: new Request(`https://pragya.test/api/${path}`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: '{}'
+			}),
+			fetch: async () => new Response(null, { status }),
+			getClientAddress: () => '127.0.0.1'
+		});
+		assert.equal(response.status, status);
+		assert.equal(await response.text(), '');
+	}
+});
+
+test('client IP resolution trusts Vercel address headers and falls back safely', () => {
+	const socketAddress = () => '127.0.0.1';
+	assert.equal(
+		resolveClientIp(
+			true,
+			new Headers({ 'x-vercel-forwarded-for': '198.51.100.24', 'x-real-ip': '198.51.100.25' }),
+			socketAddress
+		),
+		'198.51.100.24'
+	);
+	assert.equal(
+		resolveClientIp(true, new Headers({ 'x-real-ip': '198.51.100.25' }), socketAddress),
+		'198.51.100.25'
+	);
+	assert.equal(
+		resolveClientIp(
+			true,
+			new Headers({
+				'x-vercel-forwarded-for': '198.51.100.24, 10.0.0.2',
+				'x-real-ip': '198.51.100.25'
+			}),
+			socketAddress
+		),
+		'198.51.100.25'
+	);
+	assert.equal(
+		resolveClientIp(
+			false,
+			new Headers({ 'x-vercel-forwarded-for': '203.0.113.99', 'x-real-ip': '203.0.113.98' }),
+			socketAddress
+		),
+		'127.0.0.1'
+	);
+});
+
+test('timeline client maps current backend entries to the published UI interaction shape', async () => {
+	const originalFetch = globalThis.fetch;
+	const leadId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+	const backendEntry = {
+		id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+		channel: 'whatsapp', direction: 'outbound', status: 'queued',
+		simulated: true, summary: 'Synthetic follow-up queued', created_at: '2026-12-28T12:00:00Z'
+	};
+	globalThis.fetch = async () => new Response(JSON.stringify({ items: [backendEntry] }), { status: 200 });
+	try {
+		const timeline = await fetchLeadTimeline(leadId);
+		assert.deepEqual(timeline.items[0], {
+			id: backendEntry.id, lead_id: leadId, channel: 'whatsapp', direction: 'outbound',
+			status: 'queued', is_simulated: true, redacted_summary: backendEntry.summary,
+			provider_ref: null, created_at: backendEntry.created_at
+		});
+		globalThis.fetch = async () => new Response(JSON.stringify(backendEntry), { status: 202 });
+		const action = await dispatchChannelAction(leadId, {
+			channel: 'whatsapp', summary: 'Synthetic follow-up queued', idempotency_key: 'unit-test-key'
+		});
+		assert.deepEqual(action, timeline.items[0]);
+	} finally {
+		globalThis.fetch = originalFetch;
+	}
+});
 
 test('maskPhonePreview and maskEmailPreview obscure raw identifiers', () => {
 	assert.equal(maskPhonePreview('+91-00000-00188'), '******0188');
@@ -176,6 +260,9 @@ test('client API operations match OpenAPI P0-009-2026-12-27-1 paths, clamping, a
 
 test('validateApiProxyPath allows OpenAPI routes and blocks traversal or unknown routes', () => {
 	assert.deepEqual(validateApiProxyPath('health'), { ok: true, normalizedPath: 'health' });
+	for (const route of ['auth/me', 'counsellors', 'manager/analytics']) {
+		assert.deepEqual(validateApiProxyPath(route), { ok: true, normalizedPath: route });
+	}
 	assert.deepEqual(validateApiProxyPath('/leads/abc-123/tasks/def-456/complete/'), {
 		ok: true,
 		normalizedPath: 'leads/abc-123/tasks/def-456/complete'

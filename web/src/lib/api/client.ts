@@ -12,7 +12,10 @@ import {
 	type RiskDispositionUpdateValue,
 	type RiskEvaluationSummary,
 	type RiskEvent,
-	type TaskSummary
+	type TaskSummary,
+	type StaffSessionResponse,
+	type CounsellorSummary,
+	type ManagerAnalyticsResponse
 } from '#lib/types.ts';
 
 export class ApiClientError extends Error {
@@ -94,11 +97,29 @@ export async function fetchReadiness(): Promise<{
 	return { ok: res.ok, status: res.status, data };
 }
 
-export async function loginStaff(email: string, password: string): Promise<Record<string, unknown>> {
-	return requestJson('/api/auth/login', {
+export async function fetchCurrentSession(): Promise<StaffSessionResponse> {
+	return requestJson<StaffSessionResponse>('/api/auth/me');
+}
+
+export async function loginStaff(
+	tenantSlug: string,
+	email: string,
+	password: string,
+	deviceToken: string
+): Promise<StaffSessionResponse> {
+	return requestJson<StaffSessionResponse>('/api/auth/login', {
 		method: 'POST',
-		body: JSON.stringify({ email, password })
+		body: JSON.stringify({ tenant_slug: tenantSlug, email, password, device_token: deviceToken })
 	});
+}
+
+export async function fetchCounsellors(teamId?: string): Promise<{ items: CounsellorSummary[] }> {
+	const query = teamId ? `?team_id=${encodeURIComponent(teamId)}` : '';
+	return requestJson<{ items: CounsellorSummary[] }>(`/api/counsellors${query}`);
+}
+
+export async function fetchManagerAnalytics(): Promise<ManagerAnalyticsResponse> {
+	return requestJson<ManagerAnalyticsResponse>('/api/manager/analytics');
 }
 
 export async function logoutStaff(): Promise<void> {
@@ -190,9 +211,35 @@ export async function clearDuplicateReview(leadId: string): Promise<void> {
 }
 
 export async function fetchLeadTimeline(leadId: string): Promise<{ items: TimelineInteraction[] }> {
-	return requestJson<{ items: TimelineInteraction[] }>(
+	const response = await requestJson<{ items: WireTimelineInteraction[] }>(
 		`/api/leads/${encodeURIComponent(leadId)}/timeline`
 	);
+	return { items: response.items.map((item) => normalizeTimelineInteraction(item, leadId)) };
+}
+
+type WireTimelineInteraction = TimelineInteraction | {
+	id: string;
+	channel: Channel;
+	direction: TimelineInteraction['direction'];
+	status: TimelineInteraction['status'];
+	simulated: boolean;
+	summary: string;
+	created_at: string;
+};
+
+function normalizeTimelineInteraction(item: WireTimelineInteraction, leadId: string): TimelineInteraction {
+	if ('is_simulated' in item) return item;
+	return {
+		id: item.id,
+		lead_id: leadId,
+		channel: item.channel,
+		direction: item.direction,
+		status: item.status,
+		is_simulated: item.simulated,
+		redacted_summary: item.summary,
+		provider_ref: null,
+		created_at: item.created_at
+	};
 }
 
 export async function dispatchChannelAction(
@@ -203,10 +250,11 @@ export async function dispatchChannelAction(
 		idempotency_key: string;
 	}
 ): Promise<TimelineInteraction> {
-	return requestJson<TimelineInteraction>(`/api/leads/${encodeURIComponent(leadId)}/actions`, {
+	const item = await requestJson<WireTimelineInteraction>(`/api/leads/${encodeURIComponent(leadId)}/actions`, {
 		method: 'POST',
 		body: JSON.stringify(payload)
 	});
+	return normalizeTimelineInteraction(item, leadId);
 }
 
 export async function fetchManagerAudit(limit = 20): Promise<{ items: AuditEvent[] }> {

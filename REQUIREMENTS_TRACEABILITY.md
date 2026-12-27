@@ -1,16 +1,35 @@
-# Official case traceability
-Source: EduCRM hackathon case, Dec 23 2026, p.1.
-| Requirement | Module | Evidence | Status |
-|---|---|---|---|
-| Registered office device + network | Access gateway | Allow/deny tests | Planned |
-| Masked contacts | Vault | Response inspection | Planned |
-| Bulk export blocked | Policy | Denial and volume tests | Planned |
-| Every view logged | Audit | Record-level event check | Planned |
-| Seven channels | Gateway | One timeline | Planned |
-| Capture and allocation | CRM | New lead assigned | Planned |
-| Counselling pipeline | CRM | Stage transition | Planned |
-| Three role views | UI/RBAC | Role tests | Planned |
-| Repo, architecture, seed | Submission | Files and reproducible setup | Planned |
-| Security note, cost sheet, 3-min video | Submission | Review artifacts | Planned |
+# Official EduCRM requirements traceability
 
-Rubric: security 30, communication 25, UI 15, ease 15, cost 15. Compared against TAWG demo; no superiority claim without evidence.
+Source: official one-page EduCRM hackathon brief, page 1, SHA-256 `b6e0753ec5c87abc62b70dd389a9f9a92ba403b399cae5834358f415c970531a` (`PRAGYA_AUDIT_V2/audit/evidence/official-case-b6e0753e.pdf`). The official-source audit maps twelve requirements. Statuses below describe the current `feat/frontend-ai-completion` candidate at `ddcbad9818e4f6fd4e622bf9717eb067adf6d362`; UI or route-stub evidence does not establish live backend fulfillment. Independent audit remains **PENDING**.
+
+| ID | Official requirement | Source references | Current evidence | Status and remaining gap |
+|---|---|---|---|---|
+| R-001 | Only registered office devices on the office network can open student data. | `web/src/routes/access/+page.svelte`; `web/src/lib/components/AccessPanel.svelte`; auth in this candidate's `api/src/auth/mod.rs` remains a boundary placeholder. | Frontend Chromium preview suite includes Access workflows (part of 16/16). Live manager login from this runner returned 403 `approved source network required`; Codex 1 separately reports successful login from an approved source. | **BLOCKED.** This runner is outside the approved office network; allowed and denied device/network behavior is not independently verified here. Do not widen the CIDR to accommodate this runner. |
+| R-002 | Contacts stay masked. | `web/src/lib/components/MaskedContactCard.svelte`; `web/src/lib/components/IntakeForm.svelte`; `web/tests/live/admissions.spec.ts`; `web/tests/live/ingress.spec.ts`. | Node frontend suite 25/25; preview browser suite 16/16; production-URL live intake browser tests 2/2 verified masked receipt and cleared raw form inputs for reserved synthetic contacts. No database/log query was performed. | **PARTIAL.** Frontend and public intake response behavior passed. Staff responses, storage, errors, logs and complete PII exposure paths remain unverified. |
+| R-003 | Bulk export is blocked. | `web/src/lib/components/LeadListPanel.svelte`; `web/src/routes/api/[...path]/+server.ts`; backend policy is not part of this candidate's live verification. | Frontend bounds page size to 50 and exposes no export control; local UI contract tests pass. | **PARTIAL.** The UI has no bulk-export action and bounds its requests. Server-side export denial and cumulative read limits need live backend evidence. |
+| R-004 | Every view is logged. | `web/src/lib/components/ManagerView.svelte`; `web/tests/live/full-integration.spec.ts`; `web/tests/live/risk-telemetry.spec.ts`. | Production health/readiness now return 200, but authenticated live tests have not run because this runner's login is denied by the approved-source-network control. The live specs are prepared to check audit rows and risk-event audit linkage. | **BLOCKED.** Audit UI and test assertions exist; per-record persistence, actor attribution and audit-chain behavior remain unverified. |
+| R-005 | Calls, WhatsApp, SMS, email, web chat, video and walk-ins reach one student timeline through one gateway. | `web/src/lib/components/TimelineComposer.svelte`; `web/src/lib/utils/channels.ts`; `web/tests/e2e/workflows.spec.ts`; `API_SPEC.md`. | Preview and route-stubbed browser workflows pass. UI labels simulated, sandbox, local and manual behavior; no provider delivery is claimed. | **PARTIAL.** Seven channel choices and one timeline UI are present. Live backend gateway, status/idempotency and provider integrations remain unverified; external channel delivery is not implemented/claimed. |
+| R-006 | Lead capture and allocation. | `web/src/lib/components/IntakeForm.svelte`; `web/src/lib/components/TeamLeadView.svelte`; `web/tests/live/admissions.spec.ts`; `web/tests/live/ingress.spec.ts`. | On the preserved production frontend, both live Chromium intake tests passed (2/2), including allocated/masked receipt, raw-field clearing, duplicate non-disclosure and unauthenticated staff denial. Three reserved synthetic intake submissions were exercised; database rows were not independently queried. | **PARTIAL.** Live public intake responses passed. Direct database persistence/reconciliation and full allocation workflow evidence remain open. |
+| R-007 | A counselling pipeline. | `web/src/lib/components/PipelineBoard.svelte`; `web/src/lib/components/CounsellorView.svelte`; `web/tests/e2e/workflows.spec.ts`; `web/tests/live/full-integration.spec.ts`. | Preview pipeline, keyboard transitions and follow-up UI pass frontend tests. Live task/stage integration test is prepared. | **PARTIAL.** UI behavior is verified in preview; database-backed transitions, ownership rules and follow-up persistence remain unverified. |
+| R-008 | Role-based views for counsellors, team leads and managers. | `web/src/routes/+page.svelte`; `web/src/routes/team-lead/+page.svelte`; `web/src/routes/manager/+page.svelte`; `web/src/lib/components/{CounsellorView,TeamLeadView,ManagerView}.svelte`. | All routes build; desktop/mobile preview and route-stubbed role workflows pass. Live authentication and role enforcement are unverified. | **PARTIAL.** Role workspaces are implemented and locally exercised. Real login, scoped permissions, team/owner checks and cross-tenant denial need a healthy API. |
+| R-009 | Git repo with README, architecture diagram and synthetic-data seed. | `README.md`; `ARCHITECTURE.md`; `docs/SYNTHETIC_SCALE_DATA.md`; `docs/DEMO_SEED.md`; `api/src/crm/scale_seed.rs`. | Repository and seed documentation exist. Historical seed evidence is tied to earlier commits; the audit records unresolved demo-seed identity findings on a prior backend revision. | **BLOCKED.** Current clean-checkout reproducibility and current-revision seed identity/integrity have not been independently verified. |
+| R-010 | One-page security note. | `SECURITY.md`; `docs/AI_INTEGRATION_EVIDENCE.md`. | The note distinguishes source/UI controls from live evidence, records the production health recovery, and states that this runner is denied by the office-network allowlist. | **PARTIAL.** Note is prepared; it is not independent security verification or a production assessment. |
+| R-011 | Cost-per-user sheet, INR per counsellor seat per month. | `COST_ANALYSIS.md`. | Dated Vercel, Neon and USD/INR public list-price assumptions with 10/25/50/100-seat calculations are documented. | **PARTIAL.** Estimate is a transparent lower-bound scenario. Actual Vercel/Neon plan, invoices, backups/operations, tax and provider quotes are unavailable; no competitor score is inferred. |
+| R-012 | Three-minute video. | `docs/ui/DEMO_SCRIPT.md`. | Timed script and recording gates exist. | **BLOCKED.** No video has been recorded. Recording waits on healthy production API and successful live workflow evidence. |
+
+## Current verification evidence
+
+- Commit: `ddcbad9818e4f6fd4e622bf9717eb067adf6d362` on `feat/frontend-ai-completion`.
+- Svelte: `npm.cmd run check` — pass, 0 errors and 0 warnings.
+- Build: `npm.cmd run build` — pass.
+- Node frontend suite: `node --test --test-isolation=none tests/*.test.mjs` — 25 passed, 0 failed.
+- Browser frontend suite: `PLAYWRIGHT_BROWSERS_PATH=D:\PRAGYA\PRAGYA\.local\playwright; npx.cmd playwright test --config=playwright.config.ts` — 16 passed, 0 failed. Includes client-only preview and route-stubbed API cases; it is not live API evidence.
+- Rust/Python rules parity: [GitHub Actions run 52183769933](https://github.com/veenit-cell/PRAGYA/actions/runs/52183769933) — Rust 2 passed, Python reference 1 passed, committed-lock metadata validation passed on Linux.
+- Production probe: frontend `/` returned HTTP 200; API `/health` and `/ready` returned HTTP 200 with `database: connected` after Codex 1's deployment `dpl_927qcxSkPfMX1u3ooNnbUjujRppq`. Frontend `/api/health` and `/api/ready` also returned HTTP 200.
+- Live production browser command: `npx.cmd playwright test --config=tests/live/playwright.config.ts admissions.spec.ts ingress.spec.ts --workers=1` with `PRAGYA_E2E_EXTERNAL=1`, `PRAGYA_WEB_URL=https://pragya-web-seven.vercel.app`, and the existing D-drive Playwright browser path — 2 passed. Manager authentication from this runner was separately denied with the expected source-network 403; authenticated integration tests were not run.
+
+## Project-plan AI status (not an official-case requirement)
+
+Rust inference parity with the existing Python rules reference is verified by the CI run above. Offline evaluation metrics in `docs/ML_EVALUATION.md` are synthetic-only and are not production performance. The telemetry extraction, production risk-event producer, database persistence, atomic deduplication, tenant isolation and audit linkage have not passed live integration verification. AI remains advisory and must not drive student scoring, access enforcement or staff discipline.
+
+The official case scoring weights are security 30, unified communications 25, UI 15, ease of use 15 and cost 15. No TAWG comparison score is calculated without a comparable measured cost and access to the demo product. The independent audit remains **PENDING**.

@@ -1,0 +1,51 @@
+name: Risk rules parity
+
+on:
+  push:
+    paths:
+      - 'api/**'
+      - 'ml/**'
+      - '.github/workflows/risk-parity.yml'
+  pull_request:
+    paths:
+      - 'api/**'
+      - 'ml/**'
+      - '.github/workflows/risk-parity.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust-parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: 1.101.0
+
+      - name: Validate the committed lockfile
+        run: cargo +1.101.0 metadata --manifest-path api/Cargo.toml --locked --format-version 1 > /dev/null
+
+      - name: Run Rust inference parity tests
+        run: cargo +1.101.0 test --manifest-path api/Cargo.toml --locked --test risk_rules_parity
+
+  python-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Run Python reference parity test with pinned dependencies
+        run: |
+          python3 -m venv .venv-ci
+          . .venv-ci/bin/activate
+          python -m pip install --disable-pip-version-check -r ml/requirements.txt
+          cd ml
+          python -B -m unittest tests.test_rust_rules_parity -v

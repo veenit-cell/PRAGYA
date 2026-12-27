@@ -1,0 +1,92 @@
+[
+  {
+    "name": "normal_session",
+    "features": {
+      "record_view_count": 17,
+      "unique_lead_ratio": 0.6,
+      "pagination_depth_max": 3,
+      "denied_export_attempts": 0,
+      "denied_scope_attempts": 0,
+      "off_hours_fraction": 0.1,
+      "mean_inter_view_ms": 50000,
+      "device_ip_switch_count": 0
+    },
+    "score": 0,
+    "flagged": false,
+    "rules": [],
+    "explanation": []
+  },
+  {
+    "name": "rapid_bulk_view",
+    "features": {
+      "record_view_count": 125,
+      "unique_lead_ratio": 0.98,
+      "pagination_depth_max": 4,
+      "denied_export_attempts": 0,
+      "denied_scope_attempts": 0,
+      "off_hours_fraction": 0.1,
+      "mean_inter_view_ms": 800,
+      "device_ip_switch_count": 0
+    },
+    "score": 1,
+    "flagged": true,
+    "rules": [
+      "high_record_view_count"
+    ],
+    "explanation": [
+      {
+        "feature": "record_view_count",
+        "observed": 125.0,
+        "training_median": 17.0,
+        "iqr_units": 21.6
+      }
+    ]
+  },
+  {
+    "name": "combined_denials_and_off_hours",
+    "features": {
+      "record_view_count": 70,
+      "unique_lead_ratio": 0.8,
+      "pagination_depth_max": 16,
+      "denied_export_attempts": 2,
+      "denied_scope_attempts": 3,
+      "off_hours_fraction": 0.8,
+      "mean_inter_view_ms": 3000,
+      "device_ip_switch_count": 2
+    },
+    "score": 4,
+    "flagged": true,
+    "rules": [
+      "deep_pagination",
+      "repeated_export_denial",
+      "repeated_scope_denial",
+      "off_hours_device_switch"
+    ],
+    "explanation": [
+      {
+        "feature": "record_view_count",
+        "observed": 70.0,
+        "training_median": 17.0,
+        "iqr_units": 10.6
+      },
+      {
+        "feature": "pagination_depth_max",
+        "observed": 16.0,
+        "training_median": 2.0,
+        "iqr_units": 7.0
+      },
+      {
+        "feature": "denied_scope_attempts",
+        "observed": 3.0,
+        "training_median": 0.0,
+        "iqr_units": 3.0
+      },
+      {
+        "feature": "denied_export_attempts",
+        "observed": 2.0,
+        "training_median": 0.0,
+        "iqr_units": 2.0
+      }
+    ]
+  }
+]

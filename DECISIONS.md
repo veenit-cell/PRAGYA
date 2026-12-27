@@ -5,6 +5,17 @@
 
 # Decision Log
 
+## 2026-12-28 — Codex 2 frontend and advisory ML execution
+
+- The owner's latest instruction authorizes implementation of remaining phases and defers independent auditing. Existing historical gate text remains as history; no audit approval or production readiness is claimed.
+- Keep Codex 1's uncommitted frontend auth shape in an isolated frontend worktree and hand API requests through `FRONTEND_INTEGRATION_QUEUE.md`. Codex 1 owns backend and security files.
+- Vercel's platform-set `x-vercel-forwarded-for` supplies the signed client IP in Vercel functions; SvelteKit's socket address supplies it in local Node runs. Browser-submitted forwarding headers are never signed. Both deployments require the same HMAC key.
+- A manager lead list is capped at 50. Label stage counts as a loaded-page funnel when `total_in_scope` exceeds the loaded rows; request a server aggregate endpoint for complete counts.
+- The optional AI scope is staff-session anomaly detection only. The original `AI_ENGINE.md` expressly excludes student scoring. Train on generated, contact-free synthetic sessions; select model or rules on validation only; record held-out metrics without live alert claims.
+- After development with seed 2026, freeze a fresh seed 20261228 for final held-out reporting. Its validation false-positive guard selects the rules fallback. Artifacts remain ignored and can be regenerated from source and seed.
+- Deploy the frontend revision to a protected Vercel preview first. Keep `pragya-web-seven.vercel.app` on its current production deployment while the deployed API fails startup because its migration set lacks database-applied migration 7. Production promotion requires a source-matched backend deployment and live route/browser verification.
+- Codex 1's current OpenAPI source adds `/auth/me`, `/counsellors`, and `/manager/analytics`. Restore the browser's role from `/auth/me` after navigation, use the active scoped directory for allocation, and use tenant-wide server stage counts for the manager funnel. Preserve a labeled loaded-page fallback when those endpoints fail. Do not treat these source routes as runtime-verified until the API deployment starts successfully.
+
 ## 2026-12-26 — Phase 1: Project Structure & Toolchain Audit
 - **Disk & Drive Placement**: Host check showed `C:\` has only **1.38 GB** free while `D:\` has **113.27 GB** free. All project files live in `D:\PRAGYA\PRAGYA`, `.env.example` and `docker-compose.yml` store local Postgres and Caddy state under `./.local/` on `D:\`, `web/.npmrc` pins npm cache to `D:/PRAGYA/PRAGYA/.local/npm-cache`, and `scripts/use-d-drive.ps1` configures session paths (`CARGO_HOME`, `RUSTUP_HOME`, `PIP_CACHE_DIR`, `PLAYWRIGHT_BROWSERS_PATH`, `TEMP`, `TMP`) on `D:\` without altering global Windows settings.
 - **No Unapproved Global Installs**: Toolchain inspection found `python` 3.15.2, `node` v24.22.2, `npm` 11.19.1, and `git` 2.53.0, while `cargo`/`rustc`, `docker`, `psql` (PostgreSQL), and `caddy` are not installed. Per `PROMPTS.md` ("Do not install global tools without approval"), no global installers were executed; missing tools are recorded as blockers in `TASKS.md`.
@@ -46,6 +57,11 @@
 - Keep PostgreSQL lead, consent and contact writes atomic through a vault-owned function with explicit tenant checks. CRM retains direct denial on the contact table. Verify rollback on a disposable database without exposing actor headers in the running Phase 1 demo.
 
 
+## 2026-12-28 — Timeline wire compatibility
+
+- Normalize the current backend timeline/action entry shape (`simulated`, `summary`) at the API client boundary to the existing UI interaction shape (`is_simulated`, `redacted_summary`). Also accept the published OpenAPI shape so either server revision renders correctly. The backend contract mismatch is recorded in the shared frontend integration queue for Codex 1 to reconcile.
+- Show queued channel actions as simulated events with no external delivery. Keep server consent enforcement authoritative because live lead detail does not expose per-channel consent to the browser.
+
 ## 2026-12-27 ? Phase 2 possible duplicate review
 
 - **Flag only the incoming lead:** A match on existing tenant-scoped sealed phone or email tokens marks the new lead for human review. Keep both leads; no automatic merge, deletion or contact disclosure. Public intake response shape stays masked.
@@ -75,3 +91,10 @@
 
 - Replace count-only demo inspection with `validate_demo_snapshot` / `verify_demo_database_before_seed` in `api/src/crm/seed.rs`. `--seed-demo` now permits only an empty database or an exact match across tenant, teams, users, 12 leads, sealed `student_pii` (including masked and decrypted synthetic contact verification), consent, tasks, and zero runtime/audit rows. Any tampered or foreign populated DB aborts before writes.
 - Fix double-escaped raw regex in `scripts/test/phase1-demo-smoke.py` and keep the `dc47cc7` 1,000/10,000 scale dataset untouched per audit gate.
+
+## 2026-12-28 — Final release guardrails and evidence decisions
+
+- Preserve production frontend `https://pragya-web-seven.vercel.app/` and API `https://pragya-api.vercel.app/`; deploy only to their existing Vercel projects. Keep the existing Neon database and production environment values unchanged unless a verified correction is required. Keep prior production deployments available for rollback. Do not promote while `/health` or `/ready` is non-200 or live integration checks are incomplete.
+- Keep the Rust/Python parity result attached to exact commit `ddcbad9818e4f6fd4e622bf9717eb067adf6d362` and CI run `52183769933`. The evidence establishes rules parity and locked Linux dependency resolution only; it is not backend runtime, security or production model validation.
+- Live integration fixtures use only explicitly authorized synthetic tenants and reserved example contact values. Tests may append synthetic leads, tasks, views and risk events in the configured Neon database; they do not delete existing data. Do not run while production health is failing or without confirmed synthetic credentials.
+- Cost sheet uses a dated public-price lower-bound estimate because the existing account plans/invoices are unavailable. It does not authorize an upgrade or represent actual project spend.

@@ -3,6 +3,7 @@
 	import {
 		ApiClientError,
 		assignLeadOwner,
+		fetchCounsellors,
 		fetchLeads,
 		updateLeadStage
 	} from '#lib/api/client.ts';
@@ -19,9 +20,11 @@
 		DEFAULT_CLIENT_PAGE_LIMIT,
 		PIPELINE_STAGES,
 		type LeadStage,
-		type MaskedLead
+		type MaskedLead,
+		type CounsellorSummary
 	} from '#lib/types.ts';
 	import { eligibleTeamCounsellors } from '#lib/utils/teamScope.ts';
+	const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 	let leads = $state<MaskedLead[]>([]);
 	let totalInScope = $state(0);
@@ -37,8 +40,41 @@
 	let assignError = $state<string | null>(null);
 	let stageFeedback = $state<string | null>(null);
 	let stageError = $state<string | null>(null);
+	let liveCounsellors = $state<CounsellorSummary[]>([]);
+	let directoryLoaded = $state(false);
+	let directoryLoading = $state(false);
+	let directoryError = $state<string | null>(null);
 
 	let teamCounsellors = $derived(eligibleTeamCounsellors(SYNTHETIC_STAFF, selectedLead?.team_id));
+	let visibleOwnerIds = $derived(
+		[...new Set(leads.filter((lead) => lead.team_id === selectedLead?.team_id && lead.owner_id).map((lead) => lead.owner_id as string))]
+	);
+	let eligibleLiveCounsellors = $derived(
+		liveCounsellors.filter((staff) => staff.team_id === selectedLead?.team_id)
+	);
+
+	async function loadDirectory() {
+		if (workspaceUi.previewMode || directoryLoading) return;
+		directoryLoading = true;
+		directoryError = null;
+		try {
+			const result = await fetchCounsellors();
+			liveCounsellors = result.items;
+			directoryLoaded = true;
+			const eligible = result.items.filter((staff) => staff.team_id === selectedLead?.team_id);
+			if (selectedLead && !eligible.some((staff) => staff.id === targetOwnerId)) {
+				targetOwnerId = eligible[0]?.id ?? '';
+			}
+		} catch (err) {
+			directoryLoaded = false;
+			liveCounsellors = [];
+			directoryError = err instanceof ApiClientError
+				? `Counsellor directory unavailable (HTTP ${err.status}). Enter a known UUID; the server validates team membership.`
+				: 'Counsellor directory unavailable. Enter a known UUID; the server validates team membership.';
+		} finally {
+			directoryLoading = false;
+		}
+	}
 
 	let scopedPreviewAll = $derived(
 		workspaceUi.previewMode
@@ -94,6 +130,7 @@
 			return;
 		}
 
+		if (!directoryLoaded) void loadDirectory();
 		loadingList = true;
 		listError = null;
 		try {
@@ -106,7 +143,10 @@
 			totalInScope = res.total_in_scope;
 			if (res.items[0] && !res.items.some((l) => l.id === selectedLead?.id)) {
 				selectedLead = res.items[0];
-				targetOwnerId = res.items[0].owner_id ?? '';
+				targetOwnerId = !directoryLoaded
+					? res.items[0].owner_id ?? ''
+					: liveCounsellors.find((staff) => staff.id === res.items[0].owner_id)?.id ??
+						liveCounsellors.find((staff) => staff.team_id === res.items[0].team_id)?.id ?? '';
 			} else if (res.items.length === 0) {
 				selectedLead = null;
 			}
@@ -129,6 +169,10 @@
 		e.preventDefault();
 		if (!selectedLead || !targetOwnerId.trim()) {
 			assignError = 'Select or enter a target counsellor UUID.';
+			return;
+		}
+		if (!workspaceUi.previewMode && !UUID_PATTERN.test(targetOwnerId.trim())) {
+			assignError = 'Enter a valid counsellor UUID.';
 			return;
 		}
 		assignFeedback = null;
@@ -250,7 +294,10 @@
 			onRetry={loadTeamLeads}
 			onSelectLead={(lead) => {
 				selectedLead = lead;
-				targetOwnerId = lead.owner_id ?? '';
+				targetOwnerId = workspaceUi.previewMode || !directoryLoaded
+					? lead.owner_id ?? ''
+					: liveCounsellors.find((staff) => staff.id === lead.owner_id)?.id ??
+						liveCounsellors.find((staff) => staff.team_id === lead.team_id)?.id ?? '';
 				assignFeedback = null;
 				assignError = null;
 			}}
@@ -288,20 +335,41 @@
 										{/each}
 									</select>
 								{/if}
+							{:else if directoryLoaded && eligibleLiveCounsellors.length > 0}
+								<select id="assign-counsellor" bind:value={targetOwnerId} disabled={assigning}>
+									<option value="">Select an active counsellor</option>
+									{#each eligibleLiveCounsellors as staff}
+										<option value={staff.id}>{staff.display_name}</option>
+									{/each}
+								</select>
+							{:else if directoryLoaded}
+								<p class="muted caption" role="status">No active counsellors are available for this lead's team.</p>
+							{:else if directoryLoading}
+								<p class="muted caption" role="status">Loading active counsellors...</p>
 							{:else}
 								<input
 									id="assign-counsellor"
 									type="text"
 									bind:value={targetOwnerId}
 									placeholder="Target counsellor UUID"
+									list="visible-team-owners"
 									disabled={assigning}
 								/>
+								<datalist id="visible-team-owners">
+									{#each visibleOwnerIds as ownerId}
+										<option value={ownerId}></option>
+									{/each}
+								</datalist>
+								<p class="muted caption" role="status">{directoryError ?? 'Active counsellor directory is not yet available.'}</p>
+								<p class="muted caption">Suggestions are owners on this loaded page.</p>
 							{/if}
 						</div>
 						<button
 							type="submit"
 							class="btn btn-primary"
-							disabled={assigning || (workspaceUi.previewMode && teamCounsellors.length === 0)}
+							disabled={assigning || (workspaceUi.previewMode
+								? teamCounsellors.length === 0
+								: directoryLoaded ? eligibleLiveCounsellors.length === 0 : directoryLoading)}
 						>
 							{assigning ? 'Assigning...' : 'Assign Lead'}
 						</button>
