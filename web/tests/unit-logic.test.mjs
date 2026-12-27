@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 
 import {
@@ -31,6 +33,7 @@ import {
 	maskPhonePreview,
 	validateIntakeFields
 } from '../src/lib/utils/intake.ts';
+import { resolveAuditLedgerDisplay } from '../src/lib/utils/auditState.ts';
 import { validateApiProxyPath } from '../src/lib/utils/proxy.ts';
 
 test('maskPhonePreview and maskEmailPreview obscure raw identifiers', () => {
@@ -231,4 +234,51 @@ test('computePreviewDashboardMetrics matches demo_master.json formulas and basel
 	assert.equal(computed.device_compliance, DEMO_MASTER_BASELINE_METRICS.device_compliance);
 	assert.equal(computed.security_alerts_open, DEMO_MASTER_BASELINE_METRICS.security_alerts_open);
 	assert.equal(computed.avg_response_time_hours, DEMO_MASTER_BASELINE_METRICS.avg_response_time_hours);
+});
+
+test('P1-008 resolveAuditLedgerDisplay separates access denial, transport/5xx failure, and true empty state', () => {
+	assert.deepEqual(
+		resolveAuditLedgerDisplay({ loading: true, auditError: 'HTTP 500: boom', eventCount: 0 }),
+		{ kind: 'loading', message: 'Loading record-level audit ledger...' }
+	);
+
+	for (const deniedMsg of ['HTTP 401: Unauthorized', 'HTTP 403: Forbidden']) {
+		assert.deepEqual(
+			resolveAuditLedgerDisplay({ loading: false, auditError: deniedMsg, eventCount: 0 }),
+			{ kind: 'denied', title: 'Audit Access Restricted', message: deniedMsg }
+		);
+	}
+
+	for (const failureMsg of [
+		'HTTP 500: Internal server error',
+		'HTTP 503: Audit backend unavailable',
+		'Audit ledger endpoint pending Phase 3 backend implementation.',
+		'Unable to load audit events.'
+	]) {
+		const res = resolveAuditLedgerDisplay({
+			loading: false,
+			auditError: failureMsg,
+			eventCount: 0
+		});
+		assert.equal(res.kind, 'error', `Expected retryable error state for ${failureMsg}`);
+		assert.equal(res.title, 'Audit Ledger Unavailable');
+		assert.equal(res.message, failureMsg);
+	}
+
+	assert.deepEqual(
+		resolveAuditLedgerDisplay({ loading: false, auditError: null, eventCount: 0 }),
+		{ kind: 'empty', message: 'No audit events returned.' }
+	);
+	assert.deepEqual(
+		resolveAuditLedgerDisplay({ loading: false, auditError: null, eventCount: 2 }),
+		{ kind: 'ready' }
+	);
+
+	const managerPath = path.resolve(
+		import.meta.dirname,
+		'../src/lib/components/ManagerView.svelte'
+	);
+	const managerSource = fs.readFileSync(managerPath, 'utf8');
+	assert.ok(managerSource.includes('resolveAuditLedgerDisplay'));
+	assert.equal(managerSource.includes("isAccessDenial(auditError) ? 'denied' : 'empty'"), false);
 });

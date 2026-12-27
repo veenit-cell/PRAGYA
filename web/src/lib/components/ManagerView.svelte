@@ -26,6 +26,10 @@
 		type RiskEvaluationSummary,
 		type RiskEvent
 	} from '#lib/types.ts';
+	import {
+		isAccessDenialMessage,
+		resolveAuditLedgerDisplay
+	} from '#lib/utils/auditState.ts';
 
 	let leads = $state<MaskedLead[]>([]);
 	let totalLeads = $state<number | null>(null);
@@ -44,7 +48,7 @@
 	let loading = $state(false);
 
 	function isAccessDenial(msg: string | null): boolean {
-		return Boolean(msg && (msg.startsWith('HTTP 401:') || msg.startsWith('HTTP 403:')));
+		return isAccessDenialMessage(msg);
 	}
 
 	let funnelCounts = $derived(
@@ -62,6 +66,13 @@
 	);
 
 	let activeAuditSlice = $derived(auditEvents.slice(0, 50));
+	let auditDisplay = $derived(
+		resolveAuditLedgerDisplay({
+			loading,
+			auditError,
+			eventCount: auditEvents.length
+		})
+	);
 
 	async function loadManagerWorkspace() {
 		dispositionFeedback = null;
@@ -398,17 +409,17 @@
 			</div>
 		</div>
 
-		{#if loading}
-			<StatusState kind="loading" message="Loading record-level audit ledger..." />
-		{:else if auditError}
+		{#if auditDisplay.kind === 'loading'}
+			<StatusState kind="loading" message={auditDisplay.message} />
+		{:else if auditDisplay.kind === 'denied' || auditDisplay.kind === 'error'}
 			<StatusState
-				kind={isAccessDenial(auditError) ? 'denied' : 'empty'}
-				title={isAccessDenial(auditError) ? 'Audit Access Restricted' : 'Audit Ledger Status'}
-				message={auditError}
+				kind={auditDisplay.kind}
+				title={auditDisplay.title}
+				message={auditDisplay.message}
 				onRetry={loadManagerWorkspace}
 			/>
-		{:else if auditEvents.length === 0}
-			<StatusState kind="empty" message="No audit events returned." />
+		{:else if auditDisplay.kind === 'empty'}
+			<StatusState kind="empty" message={auditDisplay.message} />
 		{:else}
 			<div class="table-wrap">
 				<table>

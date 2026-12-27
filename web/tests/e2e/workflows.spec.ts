@@ -303,4 +303,105 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		expect(calls).toContain(`POST /api/leads/${stubLead.id}/tasks`);
 		expect(calls).toContain(`PATCH /api/leads/${stubLead.id}/stage`);
 	});
+
+	test('P1-008 Manager audit ledger distinguishes 403 denied, 5xx/network failure, empty 200, and populated 200', async ({
+		page
+	}) => {
+		let auditCallCount = 0;
+
+		await page.route('**/api/**', async (route) => {
+			const url = new URL(route.request().url());
+			if (url.pathname === '/api/leads') {
+				return route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({ items: [], limit: 50, offset: 0, total_in_scope: 0 })
+				});
+			}
+			if (url.pathname === '/api/manager/risk') {
+				return route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({ items: [] })
+				});
+			}
+			if (url.pathname === '/api/manager/audit') {
+				auditCallCount += 1;
+				if (auditCallCount === 1) {
+					return route.fulfill({
+						status: 403,
+						contentType: 'application/json',
+						body: JSON.stringify({ error: 'forbidden', message: 'Manager role required' })
+					});
+				}
+				if (auditCallCount === 2) {
+					return route.fulfill({
+						status: 503,
+						contentType: 'application/json',
+						body: JSON.stringify({ error: 'audit_unavailable', message: 'Audit service down' })
+					});
+				}
+				if (auditCallCount === 3) {
+					return route.abort('failed');
+				}
+				if (auditCallCount === 4) {
+					return route.fulfill({
+						status: 200,
+						contentType: 'application/json',
+						body: JSON.stringify({ items: [] })
+					});
+				}
+				return route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						items: [
+							{
+								id: '00000000-0000-4000-8000-000000000777',
+								actor_id: '00000000-0000-4000-8000-000000000004',
+								resource_type: 'lead',
+								resource_id: '00000000-0000-4000-8000-000000000001',
+								action: 'synthetic_audit_view',
+								outcome: 'allow',
+								timestamp: '2026-12-27T10:00:00Z',
+								event_hash: '0123456789abcdef0123456789abcdef'
+							}
+						]
+					})
+				});
+			}
+			return route.fulfill({ status: 404, body: '{}' });
+		});
+
+		await page.goto('/manager');
+		const auditSection = page.getByRole('region', { name: /Record-Level Audit Ledger/i });
+
+		// 1. 403 Denied renders denied state (not empty) with Retry
+		await expect(auditSection.getByText('Audit Access Restricted')).toBeVisible();
+		await expect(auditSection.getByText('No audit events returned.')).toHaveCount(0);
+		await auditSection.getByRole('button', { name: 'Retry' }).click();
+
+		// 2. 503 Server failure renders error alert (not empty) with Retry
+		const serverAlert = auditSection.getByRole('alert');
+		await expect(serverAlert).toBeVisible();
+		await expect(serverAlert).toContainText('Audit Ledger Unavailable');
+		await expect(serverAlert).toHaveClass(/status-err/);
+		await expect(auditSection.getByText('No audit events returned.')).toHaveCount(0);
+		await auditSection.getByRole('button', { name: 'Retry' }).click();
+
+		// 3. Network failure renders error alert (not empty) with Retry
+		const netAlert = auditSection.getByRole('alert');
+		await expect(netAlert).toBeVisible();
+		await expect(netAlert).toContainText('Audit Ledger Unavailable');
+		await expect(netAlert).toHaveClass(/status-err/);
+		await auditSection.getByRole('button', { name: 'Retry' }).click();
+
+		// 4. Successful 200 empty response renders true empty state without alert
+		await expect(auditSection.getByText('No audit events returned.')).toBeVisible();
+		await expect(auditSection.getByRole('alert')).toHaveCount(0);
+
+		// 5. Refresh after empty loads populated ledger row
+		await page.getByRole('button', { name: 'Refresh Manager View' }).click();
+		await expect(auditSection.getByText('synthetic_audit_view')).toBeVisible();
+	});
 });
