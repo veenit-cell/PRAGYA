@@ -234,9 +234,25 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 				return route.fulfill({
 					status: 200,
 					contentType: 'application/json',
-					body: JSON.stringify({ items: [] })
+				body: JSON.stringify({
+					items: [{
+						id: '00000000-0000-4000-8000-000000000098', channel: 'whatsapp',
+						direction: 'outbound', status: 'simulated_sent', simulated: true,
+						summary: 'Earlier synthetic message', created_at: '2026-12-27T10:00:00Z'
+					}]
+				})
 				});
 			}
+		if (url.pathname === `/api/leads/${stubLead.id}/actions` && method === 'POST') {
+			return route.fulfill({
+				status: 202, contentType: 'application/json',
+				body: JSON.stringify({
+					id: '00000000-0000-4000-8000-000000000097', channel: 'whatsapp',
+					direction: 'outbound', status: 'simulated_sent', simulated: true,
+					summary: 'Synthetic outreach note', created_at: '2026-12-28T10:00:00Z'
+				})
+			});
+		}
 			if (url.pathname === `/api/leads/${stubLead.id}/tasks` && method === 'POST') {
 				return route.fulfill({
 					status: 201,
@@ -292,6 +308,11 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		await expect(
 			page.getByRole('region', { name: /Follow-Up Tasks/ }).getByText('Follow-up task completed.')
 		).toBeVisible();
+		await expect(page.getByText('Earlier synthetic message')).toBeVisible();
+		await page.getByLabel(/Redacted message \/ interaction summary/i).fill('Synthetic outreach note');
+		await page.getByRole('button', { name: 'Send via WhatsApp' }).click();
+		await expect(page.getByText('Recorded simulated whatsapp event (simulated_sent); no external delivery.')).toBeVisible();
+		await expect(page.getByText('Synthetic outreach note')).toBeVisible();
 
 		await page.getByRole('button', { name: 'Move to Closed Lost' }).click();
 		const dialog = page.getByRole('alertdialog');
@@ -311,6 +332,7 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		expect(calls).toContain('POST /api/auth/logout');
 		expect(calls).toContain(`POST /api/leads/${stubLead.id}/duplicate-review`);
 		expect(calls).toContain(`POST /api/leads/${stubLead.id}/tasks`);
+		expect(calls).toContain(`POST /api/leads/${stubLead.id}/actions`);
 		expect(calls).toContain(`PATCH /api/leads/${stubLead.id}/stage`);
 	});
 

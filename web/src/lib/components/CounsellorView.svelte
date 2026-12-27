@@ -288,8 +288,8 @@
 			});
 			interactions = [created, ...interactions];
 			lastFailedAction = null;
-			actionFeedback = created.status === 'queued'
-				? `Queued simulated ${channel} event; no external delivery.`
+			actionFeedback = created.is_simulated
+				? `Recorded simulated ${channel} event (${created.status}); no external delivery.`
 				: `Recorded ${channel} event (${created.status}).`;
 			workspaceUi.recordFollowUp(Date.now() - taskStartMs, false);
 		} catch (err) {
