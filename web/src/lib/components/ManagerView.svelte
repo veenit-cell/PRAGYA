@@ -9,6 +9,7 @@
 	} from '#lib/api/client.ts';
 	import DataTable from '#lib/components/DataTable.svelte';
 	import RiskReviewPanel from '#lib/components/RiskReviewPanel.svelte';
+	import { OFFLINE_SYNTHETIC_EVALUATION } from '#lib/preview/offlineEvaluation.ts';
 	import StatusState from '#lib/components/StatusState.svelte';
 	import {
 		SYNTHETIC_AUDIT_EVENTS,
@@ -64,6 +65,7 @@
 					count: leads.filter((l) => l.stage === s.id).length
 				}))
 	);
+	let funnelIsPartial = $derived(!workspaceUi.previewMode && totalLeads !== null && leads.length < totalLeads);
 
 	let activeAuditSlice = $derived(auditEvents.slice(0, 50));
 	let auditDisplay = $derived(
@@ -85,7 +87,7 @@
 			auditEvents = SYNTHETIC_AUDIT_EVENTS;
 			auditError = null;
 			riskEvents = workspaceUi.previewRiskEvents;
-			riskEvaluation = null;
+			riskEvaluation = OFFLINE_SYNTHETIC_EVALUATION;
 			riskError = null;
 			return;
 		}
@@ -146,7 +148,7 @@
 			}
 			riskError =
 				err instanceof ApiClientError && (err.status === 404 || err.status === 501)
-					? 'Risk alert endpoint pending Phase 5 ML integration.'
+					? 'Risk alert endpoint pending Phase 6 backend integration.'
 					: err instanceof ApiClientError
 						? `HTTP ${err.status}: ${err.message}`
 						: 'Unable to load risk alerts.';
@@ -173,7 +175,7 @@
 		} catch (err) {
 			dispositionError =
 				err instanceof ApiClientError && (err.status === 404 || err.status === 501)
-					? 'Risk disposition endpoint pending Phase 5 backend contract.'
+					? 'Risk disposition endpoint pending Phase 6 backend integration.'
 					: err instanceof ApiClientError
 						? `HTTP ${err.status}: ${err.message}`
 						: 'Unable to update risk disposition.';
@@ -257,10 +259,13 @@
 	<section class="card" aria-labelledby="funnel-heading">
 		<div class="section-head">
 			<div>
-				<h2 id="funnel-heading">Aggregate Admissions Funnel</h2>
+				<h2 id="funnel-heading">{funnelIsPartial ? 'Loaded Leads Funnel' : 'Aggregate Admissions Funnel'}</h2>
 				<p class="muted caption">
-					Derived strictly from fetched tenant records ({totalLeads ?? '—'} in scope). No
-					fabricated analytics.
+					{#if funnelIsPartial}
+						Showing stage counts for {leads.length} loaded {leads.length === 1 ? 'lead' : 'leads'} out of {totalLeads} in scope.
+					{:else}
+						Derived from {leads.length} fetched tenant records.
+					{/if}
 				</p>
 			</div>
 			<button type="button" class="btn btn-secondary" onclick={loadManagerWorkspace} disabled={loading}>
@@ -283,6 +288,7 @@
 					<div class="funnel-cell">
 						<span class="muted">{row.label}</span>
 						<strong>{row.count}</strong>
+						<progress value={row.count} max={Math.max(1, leads.length)} aria-label={`${row.label}: ${row.count} of ${leads.length} loaded leads`}></progress>
 					</div>
 				{/each}
 			</div>
@@ -403,8 +409,11 @@
 			<div>
 				<h2 id="audit-heading">Record-Level Audit Ledger ({auditEvents.length})</h2>
 				<p class="muted caption">
-					Every masked lead view, allow/deny policy check, and hash-chained event is recorded
-					{auditEvents.length > 50 ? ' (showing latest 50 rows).' : '.'}
+					{#if workspaceUi.previewMode}
+						Illustrative audit fixture rows; these do not prove live event recording.
+					{:else}
+						Showing redacted events returned by the audit API{auditEvents.length > 50 ? ' (latest 50 rows).' : '.'}
+					{/if}
 				</p>
 			</div>
 		</div>
@@ -558,6 +567,12 @@
 		font-size: 20px;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
+	}
+
+	.funnel-cell progress {
+		width: 100%;
+		height: 0.45rem;
+		accent-color: var(--accent);
 	}
 
 	.table-wrap {

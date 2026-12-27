@@ -15,6 +15,8 @@
 
 	let email = $state('');
 	let password = $state('');
+	let tenantSlug = $state('');
+	let deviceToken = $state('');
 	let loggingIn = $state(false);
 	let showLogoutModal = $state(false);
 	let loginMessage = $state<string | null>(null);
@@ -44,14 +46,15 @@
 		e.preventDefault();
 		loginMessage = null;
 		loginError = null;
-		if (!email.trim() || !password) {
-			loginError = 'Staff email and password are required.';
+		if (!tenantSlug.trim() || !email.trim() || !password || !deviceToken) {
+			loginError = 'Tenant, staff email, password, and enrolled device token are required.';
 			return;
 		}
 		loggingIn = true;
 		try {
-			const res = await loginStaff(email.trim(), password);
+			const res = await loginStaff(tenantSlug.trim(), email.trim(), password, deviceToken);
 			password = '';
+			deviceToken = '';
 			const rawRole = typeof res.role === 'string' ? res.role : null;
 			const role =
 				rawRole === 'counsellor' || rawRole === 'team_lead' || rawRole === 'manager'
@@ -61,6 +64,7 @@
 			loginMessage = 'Staff session established via secure cookie.';
 		} catch (err) {
 			password = '';
+			deviceToken = '';
 			if (err instanceof ApiClientError) {
 				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
 			}
@@ -108,11 +112,15 @@
 	<section class="card" aria-labelledby="login-heading">
 		<h2 id="login-heading">Staff Sign-In &amp; Device Gate</h2>
 		<p class="muted caption">
-			Staff routes require an authenticated session, enrolled office device certificate (mTLS), and
+			Staff routes require an authenticated account membership, an enrolled office device token, and
 			approved source network.
 		</p>
 
 		<form class="login-form" onsubmit={handleLogin}>
+			<div class="field">
+				<label for="tenant-slug">Tenant</label>
+				<input id="tenant-slug" bind:value={tenantSlug} placeholder="your-tenant-slug" disabled={loggingIn} />
+			</div>
 			<div class="field">
 				<label for="staff-email">Staff Email</label>
 				<input
@@ -122,6 +130,10 @@
 					placeholder="counsellor.n1@demo.example.org"
 					disabled={loggingIn}
 				/>
+			</div>
+			<div class="field">
+				<label for="device-token">Enrolled Device Token</label>
+				<input id="device-token" type="password" bind:value={deviceToken} autocomplete="off" disabled={loggingIn} />
 			</div>
 			<div class="field">
 				<label for="staff-password">Password</label>

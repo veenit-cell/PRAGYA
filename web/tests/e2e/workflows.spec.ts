@@ -1,7 +1,9 @@
 import path from 'node:path';
+import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 const SCREENSHOT_DIR = path.resolve(import.meta.dirname, '..', '..', '..', 'docs', 'ui', 'screenshots');
+mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
 test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 	test('Counsellor preview workflow: offline fallback, search, keyboard transition, follow-up, walk-in, and no overflow', async ({
@@ -44,6 +46,11 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		await page.getByLabel('New follow-up task').fill('Verify synthetic brochure follow-up');
 		await page.getByRole('button', { name: 'Add Follow-Up' }).click();
 		await expect(page.getByText('Verify synthetic brochure follow-up')).toBeVisible();
+		await page.getByLabel('New follow-up task').fill('Past task should be rejected');
+		await page.getByLabel('Due date').fill('2020-01-01');
+		await page.getByRole('button', { name: 'Add Follow-Up' }).click();
+		await expect(page.getByText('Choose a future follow-up date.')).toBeVisible();
+		await expect(page.getByText('Past task should be rejected')).toHaveCount(0);
 
 		// Walk-in channel logging
 		await page.getByRole('radio', { name: /Walk-in Desk/i }).click();
@@ -119,6 +126,7 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		await expect(page.getByRole('heading', { name: 'Enrolled Device Approvals' })).toBeVisible();
 		await expect(page.getByRole('heading', { name: /Security Incidents Preview/ })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Advisory Session Risk Review' })).toBeVisible();
+		await expect(page.getByText(/Offline measured result from seed 20261228/)).toBeVisible();
 		await page.getByRole('button', { name: 'Acknowledge', exact: true }).click();
 		await expect(page.getByText("Preview alert marked 'acknowledged'.")).toBeVisible();
 
@@ -263,7 +271,9 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 
 		// 1. Live Sign-In & Sign-Out ConfirmModal
 		await page.goto('/access');
+		await page.getByLabel('Tenant').fill('demo');
 		await page.getByLabel('Staff Email').fill('manager.stub@example.invalid');
+		await page.getByLabel('Enrolled Device Token').fill('a'.repeat(64));
 		await page.getByLabel('Password').fill('synthetic-stub-only');
 		await page.getByRole('button', { name: 'Sign In' }).click();
 		await expect(page.getByText('Staff session established via secure cookie.')).toBeVisible();
@@ -466,5 +476,25 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		await expect(ownerInput).toHaveValue(southCounsellorId);
 		await page.getByRole('button', { name: 'Assign Lead' }).click();
 		await expect(page.getByText(/HTTP 403: Cross-team assignment denied/)).toBeVisible();
+	});
+
+	test('Manager funnel marks a capped live lead page as partial', async ({ page }) => {
+		await page.route('**/api/**', async (route) => {
+			const path = new URL(route.request().url()).pathname;
+			const body = path === '/api/leads'
+				? { items: [{
+					id: '00000000-0000-4000-8000-000000000001',
+					tenant_id: '00000000-0000-4000-8000-000000000002',
+					team_id: null, owner_id: null, display_name: 'Masked Synthetic Lead',
+					programme: 'B.Tech', source: 'web_form', stage: 'new',
+					masked_phone: null, masked_email: null,
+					created_at: '2026-12-28T00:00:00Z', updated_at: '2026-12-28T00:00:00Z'
+				}], limit: 50, offset: 0, total_in_scope: 67 }
+				: { items: [] };
+			await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+		});
+		await page.goto('/manager');
+		await expect(page.getByRole('heading', { name: 'Loaded Leads Funnel' })).toBeVisible();
+		await expect(page.getByText('Showing stage counts for 1 loaded lead out of 67 in scope.')).toBeVisible();
 	});
 });

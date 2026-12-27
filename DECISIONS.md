@@ -5,6 +5,16 @@
 
 # Decision Log
 
+## 2026-12-28 — Codex 2 frontend and advisory ML execution
+
+- The owner's latest instruction authorizes implementation of remaining phases and defers independent auditing. Existing historical gate text remains as history; no audit approval or production readiness is claimed.
+- Keep Codex 1's uncommitted frontend auth shape in an isolated frontend worktree and hand API requests through `FRONTEND_INTEGRATION_QUEUE.md`. Codex 1 owns backend and security files.
+- Vercel's platform-set `x-vercel-forwarded-for` supplies the signed client IP in Vercel functions; SvelteKit's socket address supplies it in local Node runs. Browser-submitted forwarding headers are never signed. Both deployments require the same HMAC key.
+- A manager lead list is capped at 50. Label stage counts as a loaded-page funnel when `total_in_scope` exceeds the loaded rows; request a server aggregate endpoint for complete counts.
+- The optional AI scope is staff-session anomaly detection only. The original `AI_ENGINE.md` expressly excludes student scoring. Train on generated, contact-free synthetic sessions; select model or rules on validation only; record held-out metrics without live alert claims.
+- After development with seed 2026, freeze a fresh seed 20261228 for final held-out reporting. Its validation false-positive guard selects the rules fallback. Artifacts remain ignored and can be regenerated from source and seed.
+- Deploy the frontend revision to a protected Vercel preview first. Keep `pragya-web-seven.vercel.app` on its current production deployment while the deployed API fails startup because its migration set lacks database-applied migration 7. Production promotion requires a source-matched backend deployment and live route/browser verification.
+
 ## 2026-12-26 — Phase 1: Project Structure & Toolchain Audit
 - **Disk & Drive Placement**: Host check showed `C:\` has only **1.38 GB** free while `D:\` has **113.27 GB** free. All project files live in `D:\PRAGYA\PRAGYA`, `.env.example` and `docker-compose.yml` store local Postgres and Caddy state under `./.local/` on `D:\`, `web/.npmrc` pins npm cache to `D:/PRAGYA/PRAGYA/.local/npm-cache`, and `scripts/use-d-drive.ps1` configures session paths (`CARGO_HOME`, `RUSTUP_HOME`, `PIP_CACHE_DIR`, `PLAYWRIGHT_BROWSERS_PATH`, `TEMP`, `TMP`) on `D:\` without altering global Windows settings.
 - **No Unapproved Global Installs**: Toolchain inspection found `python` 3.15.2, `node` v24.22.2, `npm` 11.19.1, and `git` 2.53.0, while `cargo`/`rustc`, `docker`, `psql` (PostgreSQL), and `caddy` are not installed. Per `PROMPTS.md` ("Do not install global tools without approval"), no global installers were executed; missing tools are recorded as blockers in `TASKS.md`.

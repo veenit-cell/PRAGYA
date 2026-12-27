@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
@@ -109,7 +110,8 @@ test('Svelte proxy strips spoofed identity/network headers while forwarding cook
 			HOST: '127.0.0.1',
 			PORT: String(proxyPort),
 			ORIGIN: proxyBase,
-			API_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`
+			API_INTERNAL_URL: `http://127.0.0.1:${upstreamPort}`,
+			API_CLIENT_IP_SIGNING_KEY: 'synthetic-test-only-signing-key'
 		},
 		stdio: 'ignore'
 	});
@@ -136,6 +138,11 @@ test('Svelte proxy strips spoofed identity/network headers while forwarding cook
 	assert.equal(capturedHeaders.cookie, 'pragya_session=tok-123');
 	assert.equal(capturedHeaders['x-csrf-token'], 'csrf-xyz');
 	assert.equal(capturedHeaders['x-forwarded-for'], undefined);
+	assert.equal(capturedHeaders['x-pragya-client-ip'], '127.0.0.1');
+	assert.equal(
+		capturedHeaders['x-pragya-client-ip-signature'],
+		createHmac('sha256', 'synthetic-test-only-signing-key').update('127.0.0.1').digest('hex')
+	);
 	assert.equal(capturedHeaders['x-pragya-role'], undefined);
 	assert.equal(capturedHeaders['x-client-cert'], undefined);
 	assert.equal(capturedHeaders.authorization, undefined);

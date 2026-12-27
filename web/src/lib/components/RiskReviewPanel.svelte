@@ -48,7 +48,7 @@
 	);
 
 	function explanationRows(exp: Record<string, unknown>): Array<[string, string]> {
-		return Object.entries(exp).map(([k, v]) => [
+		return Object.entries(exp).filter(([k]) => k !== 'lead_id' && k !== 'student_id').map(([k, v]) => [
 			k.replaceAll('_', ' '),
 			typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)
 		]);
@@ -84,7 +84,7 @@
 		<StatusState kind="loading" message="Loading advisory risk queue..." />
 	{:else if errorMessage}
 		<StatusState
-			kind={isDenied ? 'denied' : 'empty'}
+			kind={isDenied ? 'denied' : 'error'}
 			title={isDenied ? 'Risk Review Access Restricted' : 'Risk Queue Status'}
 			message={errorMessage}
 			{onRetry}
@@ -199,6 +199,9 @@
 			Synthetic held-out evaluation measures behaviour on generated session fixtures and does not
 			measure production effectiveness.
 		</p>
+		{#if previewMode && evaluation}
+			<p class="muted caption">Offline measured result from seed 20261228; the illustrative alert cards above do not come from this model run.</p>
+		{/if}
 		{#if evaluation}
 			<dl class="eval-grid">
 				<div>
@@ -223,9 +226,8 @@
 			{/if}
 		{:else}
 			<p class="muted eval-note">
-				No measured Isolation Forest evaluation metrics loaded yet. Run the Phase 5 Python
-				held-out evaluation in `ml/` to populate precision, recall, false-positive rate, and rule
-				baseline comparison.
+				No measured evaluation metrics were returned by the live risk API. The local synthetic
+				Phase 6 experiment is documented separately in `docs/ML_EVALUATION.md`.
 			</p>
 		{/if}
 	</div>

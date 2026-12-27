@@ -75,3 +75,16 @@ Repeat relevant checks before and after each phase change. Current verdict: **BL
 - [x] Resolve P1-011 (`scripts/test/phase1-demo-smoke.py`): fix raw regex escapes (`\.`, `\+`), add `--test-regex` self-test, and add tampered-12-lead sentinel rejection check against live PostgreSQL.
 - [x] Document recovered authoritative dataset criteria (`docs/P1-009_DATASET_REQUIREMENTS_RECOVERY.md`) from existing repo/audit docs while accurately noting `AUDITOR_REVIEW_PROMPT.md` was absent from Git history and workspace.
 - [ ] Complete independent Codex 2 retest of backend, frontend (`P1-008`), and combined Caddy/API/PostgreSQL/browser integration (`P1-001`, `P1-004`).
+
+## 2026-12-28 — Codex 2 frontend and advisory ML execution
+
+- [x] Create isolated `feat/frontend-ai-completion` worktree from deployment baseline `d8a1d7e`; copy and preserve three uncommitted frontend auth/proxy edits from the shared checkout.
+- [x] Confirm frontend baseline: Svelte check 0 errors/warnings, Node unit suite 24 pass, production build pass, browser desktop/mobile suite 12 pass before later additions.
+- [x] Correct live partial-funnel labeling, risk error state, follow-up date validation, and trusted proxy client-IP source. Keep preview fixtures clearly separate from live API calls.
+- [x] Build and test reproducible synthetic staff-session anomaly dataset and Isolation Forest evaluation with disjoint actors/time, rules baseline, observed feature deviations and rules fallback.
+- [x] Re-run final frontend suite: `npm.cmd run check` (0 errors, 0 warnings), `npm.cmd run build` (exit 0), `node --test tests/*.test.mjs` (24/24), and `npx.cmd playwright test --config=playwright.config.ts` with `PLAYWRIGHT_BROWSERS_PATH=D:\PRAGYA\PRAGYA\.local\playwright` (14/14 desktop/mobile).
+- [x] Run ML phase checks from `ml/`: `.\.venv\Scripts\python.exe -B -m unittest discover -s tests -v` (3/3) and `.\.venv\Scripts\python.exe -B -m src.worker --train-synthetic --seed 20261228 --artifact-dir artifacts/final-20261228` (exit 0; selected rules fallback; measured results in `docs/ML_EVALUATION.md`).
+- [x] Deploy a Vercel-auth protected preview to the existing `pragya-web` project: `vercel.cmd deploy --yes` returned READY for `dpl_7ipJmZbrNk3MJAUpuZxxJtT2Z3DN`. Production alias unchanged.
+- [x] Check public production ingress: web `/` HTTP 200, web `/api/health` 503, web `/api/ready` 500; API `/health` and `/ready` 500. Backend runtime logs identify migration 7 applied in database but absent from deployed API binary. This is recorded in the shared frontend integration addendum.
+- [ ] Integrate backend `/auth/me`, scoped counsellor list, aggregate manager metrics, seven-channel timeline/action, audit and risk endpoints after Codex 1 provides the final contract. Requests are in the shared `FRONTEND_INTEGRATION_QUEUE.md`.
+- [ ] Run browser tests against live coordinated API, then deploy verified frontend to existing `pragya-web` Vercel project and verify the preserved production URL.

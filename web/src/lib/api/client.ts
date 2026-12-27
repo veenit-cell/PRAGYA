@@ -94,10 +94,15 @@ export async function fetchReadiness(): Promise<{
 	return { ok: res.ok, status: res.status, data };
 }
 
-export async function loginStaff(email: string, password: string): Promise<Record<string, unknown>> {
+export async function loginStaff(
+	tenantSlug: string,
+	email: string,
+	password: string,
+	deviceToken: string
+): Promise<Record<string, unknown>> {
 	return requestJson('/api/auth/login', {
 		method: 'POST',
-		body: JSON.stringify({ email, password })
+		body: JSON.stringify({ tenant_slug: tenantSlug, email, password, device_token: deviceToken })
 	});
 }
 

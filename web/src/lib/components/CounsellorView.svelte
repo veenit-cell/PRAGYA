@@ -62,7 +62,7 @@
 		idempotencyKey: string;
 	} | null>(null);
 	let newTaskTitle = $state('');
-	let newTaskDue = $state('2026-12-28');
+	let newTaskDue = $state(new Date(Date.now() + 86_400_000).toISOString().slice(0, 10));
 	let savingTask = $state(false);
 	let completingTaskId = $state<string | null>(null);
 	let taskFeedback = $state<string | null>(null);
@@ -347,10 +347,12 @@
 			return;
 		}
 		const targetDue = new Date(`${newTaskDue}T23:59:59Z`);
-		const dueIso = (targetDue.getTime() <= Date.now()
-			? new Date(Date.now() + 3_600_000)
-			: targetDue
-		).toISOString();
+		if (!Number.isFinite(targetDue.getTime()) || targetDue.getTime() <= Date.now()) {
+			taskError = 'Choose a future follow-up date.';
+			workspaceUi.recordFollowUp(Date.now() - taskStartMs, true);
+			return;
+		}
+		const dueIso = targetDue.toISOString();
 
 		if (workspaceUi.previewMode) {
 			const created: TaskSummary = {
