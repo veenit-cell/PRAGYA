@@ -294,14 +294,15 @@
 	}
 
 	.dossier-sheet {
-		background: var(--surface-paper, #fcfbf8);
-		border: 1px solid var(--hairline, #ddd8ce);
-		border-radius: 6px;
+		background: var(--card);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		box-shadow: var(--shadow-sm);
 		padding: 1.5rem;
 	}
 
 	.sheet-header {
-		border-bottom: 1px solid var(--hairline, #ddd8ce);
+		border-bottom: 1px solid var(--border);
 		padding-bottom: 1rem;
 		margin-bottom: 1.2rem;
 	}
@@ -309,42 +310,42 @@
 	.section-index {
 		display: block;
 		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-		font-size: 0.7rem;
+		font-size: 11px;
 		font-weight: 600;
-		letter-spacing: 0.08em;
-		color: #6b675e;
+		letter-spacing: 0.06em;
+		color: var(--muted);
 		margin-bottom: 0.35rem;
 	}
 
 	h2 {
 		margin: 0;
-		font-size: 1.125rem;
+		font-size: 18px;
 		font-weight: 600;
-		letter-spacing: -0.01em;
-		color: var(--ink-primary, #131820);
+		color: var(--text);
 	}
 
 	h3 {
 		margin: 0 0 0.4rem;
-		font-size: 0.98rem;
+		font-size: 16px;
 		font-weight: 600;
-		color: var(--ink-primary, #131820);
+		color: var(--text);
 	}
 
 	.caption {
 		margin: 0.3rem 0 0;
-		font-size: 0.84rem;
-		color: var(--ink-muted, #525965);
+		font-size: 13px;
+		color: var(--muted);
 		line-height: 1.45;
 	}
 
 	.caption code,
 	.protocol-list code {
 		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-		font-size: 0.8em;
-		background: #efede6;
-		padding: 0.08rem 0.32rem;
-		border-radius: 3px;
+		font-size: 12px;
+		background: var(--bg);
+		padding: 0.08rem 0.35rem;
+		border-radius: 4px;
+		border: 1px solid var(--border);
 	}
 
 	.intake-form {
@@ -404,18 +405,18 @@
 
 	.consent-box {
 		border: 0;
-		border-top: 1px solid var(--hairline, #ddd8ce);
+		border-top: 1px solid var(--border);
 		padding: 1rem 0 0;
 		margin: 0;
 	}
 
 	.consent-box legend {
 		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-		font-size: 0.6875rem;
+		font-size: 11px;
 		font-weight: 600;
-		letter-spacing: 0.07em;
+		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: #6b675e;
+		color: var(--muted);
 		padding: 0 0.35rem 0 0;
 	}
 
@@ -430,34 +431,36 @@
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		font-size: 0.825rem;
+		min-height: 40px;
+		font-size: 13px;
 		font-weight: 500;
-		color: #262d38;
-		background: #ffffff;
-		border: 1px solid var(--hairline, #ddd8ce);
-		border-radius: 5px;
-		padding: 0.48rem 0.65rem;
+		color: var(--text);
+		background: var(--card);
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		padding: 0.48rem 0.7rem;
 		cursor: pointer;
 		transition: border-color 0.15s ease, background-color 0.15s ease;
 	}
 
 	.consent-chip:hover {
-		border-color: var(--hairline-strong, #c2bba9);
+		border-color: var(--border-strong);
+		background: var(--bg);
 	}
 
 	.consent-chip.is-checked {
-		border-color: var(--cobalt, #1b43a8);
-		background: #f4f7fd;
-		color: #132c6e;
+		border-color: var(--primary);
+		background: var(--primary-soft);
+		color: var(--primary-ink);
 	}
 
 	.consent-chip input {
-		accent-color: var(--cobalt, #1b43a8);
+		accent-color: var(--primary);
 		margin: 0;
 	}
 
 	.actions {
-		border-top: 1px solid var(--hairline, #ddd8ce);
+		border-top: 1px solid var(--border);
 		padding-top: 1.05rem;
 		display: flex;
 		align-items: center;
@@ -467,38 +470,39 @@
 	}
 
 	.submit-note {
-		font-size: 0.78rem;
-		color: #6b675e;
+		font-size: 12px;
+		color: var(--muted);
 	}
 
 	.btn-editorial {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
+		min-height: 40px;
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: 14px;
 		font-weight: 600;
 		color: #ffffff;
-		background: #131820;
-		border: 1px solid #131820;
-		border-radius: 5px;
-		padding: 0.58rem 1.15rem;
+		background: var(--primary);
+		border: 1px solid var(--primary);
+		border-radius: 12px;
+		padding: 0 1.2rem;
 		cursor: pointer;
 		transition: background-color 0.15s ease;
 	}
 
 	.btn-editorial:hover:not(:disabled) {
-		background: #1b43a8;
-		border-color: #1b43a8;
+		background: var(--primary-hover);
+		border-color: var(--primary-hover);
 	}
 
 	.btn-editorial:focus-visible {
-		outline: 2px solid #1b43a8;
+		outline: 2px solid var(--primary-hover);
 		outline-offset: 2px;
 	}
 
 	.btn-editorial:disabled {
-		opacity: 0.6;
+		opacity: 0.58;
 		cursor: not-allowed;
 	}
 
@@ -508,9 +512,10 @@
 	}
 
 	.rail-panel {
-		background: var(--surface-stone, #f3f1ec);
-		border: 1px solid var(--hairline, #ddd8ce);
-		border-radius: 6px;
+		background: var(--card);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		box-shadow: var(--shadow-sm);
 		overflow: hidden;
 	}
 
@@ -527,16 +532,16 @@
 
 	.rail-intro {
 		margin: 0;
-		font-size: 0.84rem;
-		line-height: 1.48;
-		color: var(--ink-muted, #525965);
+		font-size: 13px;
+		line-height: 1.5;
+		color: var(--muted);
 	}
 
 	.protocol-list {
 		list-style: none;
 		padding: 0;
 		margin: 1rem 0 0;
-		border-top: 1px solid #dcd7cc;
+		border-top: 1px solid var(--border);
 	}
 
 	.protocol-list li {
@@ -544,8 +549,8 @@
 		grid-template-columns: 24px minmax(0, 1fr);
 		gap: 0.65rem;
 		padding: 0.72rem 0;
-		border-bottom: 1px solid #dcd7cc;
-		font-size: 0.8125rem;
+		border-bottom: 1px solid var(--border);
+		font-size: 13px;
 	}
 
 	.protocol-list li:last-child {
@@ -555,20 +560,20 @@
 
 	.step-num {
 		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-		font-size: 0.72rem;
+		font-size: 12px;
 		font-weight: 600;
-		color: #6b675e;
+		color: var(--muted);
 		padding-top: 0.1rem;
 	}
 
 	.protocol-list strong {
 		display: block;
-		color: var(--ink-primary, #131820);
+		color: var(--text);
 		margin-bottom: 0.12rem;
 	}
 
 	.protocol-list span {
-		color: var(--ink-muted, #525965);
+		color: var(--muted);
 		line-height: 1.4;
 	}
 
@@ -576,12 +581,12 @@
 		display: flex;
 		align-items: flex-start;
 		gap: 0.6rem;
-		background: #edf7f1;
-		border: 1px solid #cce6d5;
-		border-radius: 5px;
-		padding: 0.72rem 0.85rem;
-		font-size: 0.83rem;
-		color: #14532d;
+		background: var(--ok-soft);
+		border: 1px solid #BBF7D0;
+		border-radius: 12px;
+		padding: 0.75rem 0.9rem;
+		font-size: 13px;
+		color: var(--ok);
 	}
 
 	.receipt-status strong {
@@ -598,7 +603,7 @@
 		width: 8px;
 		height: 8px;
 		border-radius: 999px;
-		background: #15803d;
+		background: var(--success);
 		margin-top: 0.35rem;
 		flex-shrink: 0;
 	}

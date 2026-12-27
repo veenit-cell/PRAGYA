@@ -138,6 +138,7 @@ export interface TaskSummary {
 export interface LeadDetailResponse {
 	lead: MaskedLead;
 	open_tasks: TaskSummary[];
+	duplicate_review_pending?: boolean;
 }
 
 export interface LeadsListResponse {
@@ -170,13 +171,15 @@ export interface AuditEvent {
 	event_hash: string;
 }
 
+export type RiskDispositionUpdateValue = 'acknowledged' | 'benign' | 'escalated';
+
 export interface RiskEvent {
 	id: string;
 	session_id: string;
 	score: number;
 	model_version: string;
 	explanation: Record<string, unknown>;
-	disposition: 'open' | 'acknowledged' | 'benign' | 'escalated';
+	disposition: 'open' | RiskDispositionUpdateValue;
 	created_at: string;
 }
 

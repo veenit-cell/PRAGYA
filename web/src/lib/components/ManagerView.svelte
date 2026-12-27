@@ -22,6 +22,7 @@
 		type AuditEvent,
 		type DeviceRecord,
 		type MaskedLead,
+		type RiskDispositionUpdateValue,
 		type RiskEvaluationSummary,
 		type RiskEvent
 	} from '#lib/types.ts';
@@ -135,7 +136,7 @@
 		loading = false;
 	}
 
-	async function handleRiskDisposition(id: string, disposition: RiskEvent['disposition']) {
+	async function handleRiskDisposition(id: string, disposition: RiskDispositionUpdateValue) {
 		dispositionFeedback = null;
 		dispositionError = null;
 		if (workspaceUi.previewMode) {
@@ -184,11 +185,14 @@
 			</button>
 		</div>
 
-		{#if leadsError}
+		{#if loading}
+			<StatusState kind="loading" message="Loading aggregate admissions funnel..." />
+		{:else if leadsError}
 			<StatusState
 				kind={isAccessDenial(leadsError) ? 'denied' : 'error'}
 				title={isAccessDenial(leadsError) ? 'Manager Access Restricted' : 'Unable to Load Funnel'}
 				message={leadsError}
+				onRetry={loadManagerWorkspace}
 			/>
 		{:else}
 			<div class="funnel-grid">
@@ -202,53 +206,53 @@
 		{/if}
 	</section>
 
-	<div class="two-col">
-		<section class="card" aria-labelledby="devices-heading">
-			<div class="section-head">
-				<div>
-					<h2 id="devices-heading">Enrolled Device Approvals</h2>
-					<p class="muted caption">
-						Office device certificates require manager enrollment and revocation control.
-					</p>
-				</div>
-				<span class={['badge', workspaceUi.previewMode ? 'badge-accent' : 'badge-warn']}>
-					{workspaceUi.previewMode ? 'Preview Fixtures' : 'Phase 3 Backend'}
-				</span>
+	<section class="card" aria-labelledby="devices-heading">
+		<div class="section-head">
+			<div>
+				<h2 id="devices-heading">Enrolled Device Approvals</h2>
+				<p class="muted caption">
+					Office device certificates require manager enrollment and revocation control.
+				</p>
 			</div>
-			{#if devices.length > 0}
-				<DataTable
-					caption="Enrolled office device status"
-					columns={[
-						{ key: 'device_label', label: 'Device' },
-						{ key: 'certificate_fingerprint', label: 'Cert Fingerprint', mono: true },
-						{ key: 'status', label: 'Status' }
-					]}
-					rows={devices.map((d) => ({
-						device_label: d.device_label,
-						certificate_fingerprint: d.certificate_fingerprint,
-						status: d.status
-					}))}
-				/>
-			{:else}
-				<StatusState
-					kind="empty"
-					title="Live Device Registry Pending"
-					message="Device enrollment and revocation API endpoints are scheduled in Phase 3 alongside Caddy mTLS enforcement. Toggle UI Preview to inspect the device table layout."
-				/>
-			{/if}
-		</section>
+			<span class={['badge', workspaceUi.previewMode ? 'badge-accent' : 'badge-warn']}>
+				{workspaceUi.previewMode ? 'Preview Fixtures' : 'Phase 3 Backend'}
+			</span>
+		</div>
+		{#if devices.length > 0}
+			<DataTable
+				caption="Enrolled office device status"
+				columns={[
+					{ key: 'device_label', label: 'Device' },
+					{ key: 'certificate_fingerprint', label: 'Cert Fingerprint', mono: true },
+					{ key: 'status', label: 'Status' }
+				]}
+				rows={devices.map((d) => ({
+					device_label: d.device_label,
+					certificate_fingerprint: d.certificate_fingerprint,
+					status: d.status
+				}))}
+			/>
+		{:else}
+			<StatusState
+				kind="empty"
+				title="Live Device Registry Pending"
+				message="Device enrollment and revocation API endpoints are scheduled in Phase 3 alongside Caddy mTLS enforcement. Toggle UI Preview to inspect the device table layout."
+			/>
+		{/if}
+	</section>
 
-		<RiskReviewPanel
-			events={riskEvents}
-			evaluation={riskEvaluation}
-			errorMessage={riskError}
-			previewMode={workspaceUi.previewMode}
-			updatingId={updatingRiskId}
-			{dispositionFeedback}
-			{dispositionError}
-			onChangeDisposition={handleRiskDisposition}
-		/>
-	</div>
+	<RiskReviewPanel
+		events={riskEvents}
+		evaluation={riskEvaluation}
+		{loading}
+		errorMessage={riskError}
+		previewMode={workspaceUi.previewMode}
+		updatingId={updatingRiskId}
+		{dispositionFeedback}
+		{dispositionError}
+		onChangeDisposition={handleRiskDisposition}
+		onRetry={loadManagerWorkspace}
+	/>
 
 	<section class="card" aria-labelledby="audit-heading">
 		<div class="section-head">
@@ -260,14 +264,17 @@
 			</div>
 		</div>
 
-		{#if auditError}
+		{#if loading}
+			<StatusState kind="loading" message="Loading record-level audit ledger..." />
+		{:else if auditError}
 			<StatusState
 				kind={isAccessDenial(auditError) ? 'denied' : 'empty'}
 				title={isAccessDenial(auditError) ? 'Audit Access Restricted' : 'Audit Ledger Status'}
 				message={auditError}
+				onRetry={loadManagerWorkspace}
 			/>
 		{:else if auditEvents.length === 0}
-			<p class="muted empty-box">No audit events returned.</p>
+			<StatusState kind="empty" message="No audit events returned." />
 		{:else}
 			<div class="table-wrap">
 				<table>
@@ -314,18 +321,6 @@
 		gap: 1.25rem;
 	}
 
-	.two-col {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 1.25rem;
-	}
-
-	@media (max-width: 900px) {
-		.two-col {
-			grid-template-columns: 1fr;
-		}
-	}
-
 	.section-head {
 		display: flex;
 		justify-content: space-between;
@@ -353,46 +348,61 @@
 
 	.funnel-cell {
 		border: 1px solid var(--border);
-		border-radius: 8px;
-		padding: 0.65rem 0.75rem;
-		background: var(--surface-subtle);
+		border-radius: 12px;
+		padding: 0.75rem 0.85rem;
+		background: var(--bg);
 		display: flex;
 		flex-direction: column;
-		gap: 0.2rem;
-		font-size: 0.8rem;
+		gap: 0.25rem;
+		font-size: 12px;
 	}
 
 	.funnel-cell strong {
-		font-size: 1.2rem;
-	}
-
-	.empty-box {
-		margin: 0;
-		font-size: 0.875rem;
+		font-size: 20px;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.table-wrap {
-		overflow-x: auto;
+		max-height: 360px;
+		overflow: auto;
+		border: 1px solid var(--border);
+		border-radius: 12px;
 	}
 
 	table {
 		width: 100%;
 		border-collapse: collapse;
-		font-size: 0.84rem;
+		font-size: 13.5px;
+	}
+
+	thead th {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		background: var(--bg);
 	}
 
 	th,
 	td {
 		text-align: left;
-		padding: 0.55rem 0.65rem;
+		padding: 0.65rem 0.8rem;
 		border-bottom: 1px solid var(--border);
 	}
 
+	tbody tr:last-child td {
+		border-bottom: 0;
+	}
+
+	tbody tr:hover {
+		background: var(--bg);
+	}
+
 	th {
-		font-size: 0.75rem;
+		font-size: 12px;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
-		color: var(--text-muted);
+		color: var(--muted);
 	}
 
 	.mono {

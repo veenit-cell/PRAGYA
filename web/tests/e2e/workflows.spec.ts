@@ -137,6 +137,13 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 			page.getByRole('heading', { name: 'API Health & UI Usability Metrics' })
 		).toBeVisible();
 
+		if (testInfo.project.name === 'desktop-chromium') {
+			await page.screenshot({
+				path: path.join(SCREENSHOT_DIR, 'access-desktop.png'),
+				fullPage: true
+			});
+		}
+
 		// Full reload resets memory-only preview mode and writes zero PRAGYA/contact/preview keys to Web Storage
 		await page.reload();
 		await expect(page.getByRole('button', { name: 'UI Preview: Off' })).toBeVisible();

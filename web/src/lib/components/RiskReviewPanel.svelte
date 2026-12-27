@@ -1,25 +1,33 @@
 <script lang="ts">
 	import StatusState from '#lib/components/StatusState.svelte';
-	import type { RiskEvaluationSummary, RiskEvent } from '#lib/types.ts';
+	import type {
+		RiskDispositionUpdateValue,
+		RiskEvaluationSummary,
+		RiskEvent
+	} from '#lib/types.ts';
 
 	let {
 		events,
 		evaluation = null,
+		loading = false,
 		errorMessage = null,
 		previewMode = false,
 		updatingId = null,
 		dispositionFeedback = null,
 		dispositionError = null,
-		onChangeDisposition
+		onChangeDisposition,
+		onRetry
 	}: {
 		events: RiskEvent[];
 		evaluation?: RiskEvaluationSummary | null;
+		loading?: boolean;
 		errorMessage?: string | null;
 		previewMode?: boolean;
 		updatingId?: string | null;
 		dispositionFeedback?: string | null;
 		dispositionError?: string | null;
-		onChangeDisposition: (id: string, disposition: RiskEvent['disposition']) => void;
+		onChangeDisposition: (id: string, disposition: RiskDispositionUpdateValue) => void;
+		onRetry?: () => void;
 	} = $props();
 
 	let dispositionFilter = $state<RiskEvent['disposition'] | 'all'>('all');
@@ -72,11 +80,14 @@
 		{/if}
 	</div>
 
-	{#if errorMessage}
+	{#if loading}
+		<StatusState kind="loading" message="Loading advisory risk queue..." />
+	{:else if errorMessage}
 		<StatusState
 			kind={isDenied ? 'denied' : 'empty'}
 			title={isDenied ? 'Risk Review Access Restricted' : 'Risk Queue Status'}
 			message={errorMessage}
+			{onRetry}
 		/>
 	{:else}
 		<div class="queue-controls">
@@ -278,18 +289,23 @@
 	.queue-item {
 		width: 100%;
 		text-align: left;
-		background: var(--surface-subtle);
+		background: var(--card);
 		border: 1px solid var(--border);
-		border-radius: 8px;
-		padding: 0.65rem 0.75rem;
+		border-radius: 12px;
+		padding: 0.7rem 0.8rem;
 		cursor: pointer;
 		font: inherit;
 		color: inherit;
+		transition: border-color 0.15s ease, background-color 0.15s ease;
+	}
+
+	.queue-item:hover {
+		background: var(--bg);
 	}
 
 	.queue-item.selected {
-		background: var(--accent-soft);
-		border-color: var(--accent);
+		background: var(--primary-soft);
+		border-color: var(--primary);
 	}
 
 	.item-top,
@@ -309,9 +325,9 @@
 
 	.detail-panel {
 		border: 1px solid var(--border);
-		border-radius: 8px;
-		padding: 0.9rem;
-		background: var(--surface-subtle);
+		border-radius: 12px;
+		padding: 1rem;
+		background: var(--bg);
 	}
 
 	.detail-head {

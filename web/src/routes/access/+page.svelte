@@ -7,26 +7,23 @@
 </svelte:head>
 
 <div class="page-head">
-	<h1>Access, Health &amp; Usability Metrics</h1>
-	<p class="muted">
-		Staff authentication, API health check, and in-session task completion metrics.
-	</p>
+	<div>
+		<h1>Access, Health &amp; Usability Metrics</h1>
+		<p class="small-muted">
+			Staff authentication, API health check, and in-session task completion metrics.
+		</p>
+	</div>
 </div>
 
 <AccessPanel />
 
 <style>
 	.page-head {
-		margin-bottom: 1.15rem;
-	}
-
-	h1 {
-		margin: 0;
-		font-size: 1.5rem;
+		margin-bottom: 1.25rem;
 	}
 
 	p {
-		margin: 0.25rem 0 0;
-		font-size: 0.92rem;
+		margin: 0.3rem 0 0;
+		font-size: 13px;
 	}
 </style>

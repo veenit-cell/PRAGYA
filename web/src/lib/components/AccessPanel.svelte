@@ -7,6 +7,7 @@
 		loginStaff,
 		logoutStaff
 	} from '#lib/api/client.ts';
+	import ConfirmModal from '#lib/components/ConfirmModal.svelte';
 	import StatusState from '#lib/components/StatusState.svelte';
 	import { workspaceUi } from '#lib/stores/workspace.svelte.ts';
 	import type { HealthPayload } from '#lib/types.ts';
@@ -14,6 +15,7 @@
 	let email = $state('');
 	let password = $state('');
 	let loggingIn = $state(false);
+	let showLogoutModal = $state(false);
 	let loginMessage = $state<string | null>(null);
 	let loginError = $state<string | null>(null);
 
@@ -135,7 +137,7 @@
 					{loggingIn ? 'Signing in...' : 'Sign In'}
 				</button>
 				{#if workspaceUi.sessionStatus === 'authenticated'}
-					<button type="button" class="btn btn-secondary" onclick={handleLogout}>
+					<button type="button" class="btn btn-secondary" onclick={() => (showLogoutModal = true)}>
 						Sign Out
 					</button>
 				{/if}
@@ -233,6 +235,18 @@
 		</div>
 	</section>
 </div>
+
+<ConfirmModal
+	open={showLogoutModal}
+	title="End Staff Session?"
+	message="Signing out invalidates your server session cookie on the enrolled office device."
+	confirmLabel="Sign Out"
+	onCancel={() => (showLogoutModal = false)}
+	onConfirm={() => {
+		showLogoutModal = false;
+		handleLogout();
+	}}
+/>
 
 <style>
 	.access-grid {

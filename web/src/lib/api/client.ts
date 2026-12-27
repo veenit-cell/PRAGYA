@@ -9,8 +9,10 @@ import {
 	type MaskedLead,
 	type TimelineInteraction,
 	type AuditEvent,
+	type RiskDispositionUpdateValue,
 	type RiskEvaluationSummary,
-	type RiskEvent
+	type RiskEvent,
+	type TaskSummary
 } from '#lib/types.ts';
 
 export class ApiClientError extends Error {
@@ -157,6 +159,36 @@ export async function assignLeadOwner(leadId: string, ownerId: string): Promise<
 	});
 }
 
+export async function createLeadTask(
+	leadId: string,
+	payload: { title: string; due_at: string }
+): Promise<TaskSummary> {
+	return requestJson<TaskSummary>(`/api/leads/${encodeURIComponent(leadId)}/tasks`, {
+		method: 'POST',
+		body: JSON.stringify(payload)
+	});
+}
+
+export async function completeLeadTask(leadId: string, taskId: string): Promise<void> {
+	await requestJson<Record<string, never>>(
+		`/api/leads/${encodeURIComponent(leadId)}/tasks/${encodeURIComponent(taskId)}/complete`,
+		{
+			method: 'POST',
+			body: '{}'
+		}
+	);
+}
+
+export async function clearDuplicateReview(leadId: string): Promise<void> {
+	await requestJson<Record<string, never>>(
+		`/api/leads/${encodeURIComponent(leadId)}/duplicate-review`,
+		{
+			method: 'POST',
+			body: '{}'
+		}
+	);
+}
+
 export async function fetchLeadTimeline(leadId: string): Promise<{ items: TimelineInteraction[] }> {
 	return requestJson<{ items: TimelineInteraction[] }>(
 		`/api/leads/${encodeURIComponent(leadId)}/timeline`
@@ -193,7 +225,7 @@ export async function fetchManagerRisk(): Promise<{
 
 export async function updateRiskDisposition(
 	riskId: string,
-	disposition: RiskEvent['disposition']
+	disposition: RiskDispositionUpdateValue
 ): Promise<RiskEvent> {
 	return requestJson<RiskEvent>(`/api/manager/risk/${encodeURIComponent(riskId)}`, {
 		method: 'PATCH',

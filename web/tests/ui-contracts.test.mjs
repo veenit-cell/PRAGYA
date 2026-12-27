@@ -73,7 +73,7 @@ test('design system includes reduced-motion rule and core state/table components
 	assert.ok(fs.existsSync(path.join(WEB_SRC, 'lib', 'components', 'DataTable.svelte')));
 });
 
-test('OpenAPI contract enums and masked fixture match frontend contract', () => {
+test('OpenAPI 0.1.0 enums and masked fixture match frontend contract', () => {
 	const repoRoot = path.resolve(WEB_SRC, '..', '..');
 	const openapi = JSON.parse(
 		fs.readFileSync(path.join(repoRoot, 'contracts', 'openapi.json'), 'utf8')
@@ -124,8 +124,17 @@ test('Phase 3 UI implements session denial/expiry states, CSRF header support, a
 
 	assert.ok(clientText.includes('x-csrf-token'));
 	assert.ok(clientText.includes("credentials: 'same-origin'"));
+	assert.ok(clientText.includes('createLeadTask'));
+	assert.ok(clientText.includes('completeLeadTask'));
+	assert.ok(clientText.includes('clearDuplicateReview'));
 	assert.ok(layoutText.includes('Staff session expired:'));
 	assert.ok(managerText.includes('Enrolled office device status'));
+
+	const webRoot = path.resolve(WEB_SRC, '..');
+	const dockerfileText = fs.readFileSync(path.join(webRoot, 'Dockerfile'), 'utf8');
+	const proxyText = fs.readFileSync(path.join(WEB_SRC, 'routes', 'api', '[...path]', '+server.ts'), 'utf8');
+	assert.ok(dockerfileText.includes('npm ci'));
+	assert.ok(proxyText.includes('validateApiProxyPath'));
 });
 
 test('Phase 4 UI provides 7-channel selector, consent availability, filters, retry, and walk-in controls', () => {

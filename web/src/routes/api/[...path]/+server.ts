@@ -1,3 +1,4 @@
+import { validateApiProxyPath } from '#lib/utils/proxy.ts';
 import type { RequestHandler } from './$types';
 
 const API_INTERNAL_URL =
@@ -11,9 +12,18 @@ async function proxyRequest(
 	request: Request,
 	fetchFn: typeof fetch
 ): Promise<Response> {
-	const targetUrl = `${API_INTERNAL_URL}/${path}${url.search}`;
+	const checked = validateApiProxyPath(path);
+	if (!checked.ok) {
+		return new Response(JSON.stringify({ error: checked.error, message: checked.message }), {
+			status: checked.status,
+			headers: { 'content-type': 'application/json' }
+		});
+	}
+
+	const targetUrl = `${API_INTERNAL_URL}/${checked.normalizedPath}${url.search}`;
 	const headers = new Headers();
 
+	// Strict outbound header allowlist: never forward caller-spoofed x-forwarded-* or device context headers
 	const forwardHeaders = [
 		'accept',
 		'content-type',

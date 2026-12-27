@@ -7,12 +7,22 @@ export interface TaskMetrics {
 	followUpErrors: number;
 }
 
+export interface UiToast {
+	id: string;
+	kind: 'ok' | 'warn' | 'err';
+	message: string;
+}
+
 class WorkspaceUiState {
 	/**
 	 * Client-only preview toggle for inspecting UI workflows when backend endpoints
 	 * return 401/501/503 before Phase 3/4 completion. Never stored in localStorage.
 	 */
 	previewMode = $state(false);
+	/** Optional sidebar search sync and collapsed desktop state (memory-only). */
+	quickSearch = $state('');
+	sidebarCollapsed = $state(false);
+	toasts = $state<UiToast[]>([]);
 	/** Masked preview leads captured via IntakeForm while UI Preview is on (memory-only). */
 	previewCreatedLeads = $state<MaskedLead[]>([]);
 	/** In-memory staff session indicator derived strictly from API responses. */
@@ -73,6 +83,15 @@ class WorkspaceUiState {
 	recordFollowUp(durationMs: number, hadError: boolean) {
 		this.metrics.followUpDurationMs = durationMs;
 		if (hadError) this.metrics.followUpErrors += 1;
+	}
+
+	addToast(kind: UiToast['kind'], message: string) {
+		const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+		this.toasts = [{ id, kind, message }, ...this.toasts].slice(0, 4);
+	}
+
+	dismissToast(id: string) {
+		this.toasts = this.toasts.filter((t) => t.id !== id);
 	}
 }
 

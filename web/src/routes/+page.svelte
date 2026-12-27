@@ -7,27 +7,24 @@
 </svelte:head>
 
 <div class="page-head">
-	<h1>Counsellor Workspace</h1>
-	<p class="muted">
-		Manage assigned leads, update pipeline stages, and log seven-channel outreach using masked
-		contact records.
-	</p>
+	<div>
+		<h1>Counsellor Workspace</h1>
+		<p class="small-muted">
+			Manage assigned leads, update pipeline stages, and log seven-channel outreach using masked
+			contact records.
+		</p>
+	</div>
 </div>
 
 <CounsellorView />
 
 <style>
 	.page-head {
-		margin-bottom: 1.15rem;
-	}
-
-	h1 {
-		margin: 0;
-		font-size: 1.5rem;
+		margin-bottom: 1.25rem;
 	}
 
 	p {
-		margin: 0.25rem 0 0;
-		font-size: 0.92rem;
+		margin: 0.3rem 0 0;
+		font-size: 13px;
 	}
 </style>

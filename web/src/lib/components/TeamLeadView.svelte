@@ -42,6 +42,13 @@
 		}))
 	);
 
+	let stageCountsMap = $derived.by(() => {
+		const map: Partial<Record<LeadStage, number>> = {};
+		for (const s of PIPELINE_STAGES) map[s.id] = 0;
+		for (const l of leads) map[l.stage] = (map[l.stage] ?? 0) + 1;
+		return map;
+	});
+
 	async function loadTeamLeads() {
 		assignFeedback = null;
 		assignError = null;
@@ -191,6 +198,7 @@
 			{offset}
 			loading={loadingList}
 			errorMessage={listError}
+			onRetry={loadTeamLeads}
 			onSelectLead={(lead) => {
 				selectedLead = lead;
 				targetOwnerId = lead.owner_id ?? '';
@@ -253,6 +261,7 @@
 				<PipelineBoard
 					currentStage={selectedLead.stage}
 					actorRole="team_lead"
+					stageCounts={stageCountsMap}
 					statusMessage={stageFeedback}
 					errorMessage={stageError}
 					onUpdateStage={handleStageUpdate}
@@ -305,18 +314,20 @@
 	}
 
 	.count-chip {
-		background: var(--surface-subtle);
+		background: var(--bg);
 		border: 1px solid var(--border);
-		border-radius: 8px;
-		padding: 0.55rem 0.7rem;
+		border-radius: 12px;
+		padding: 0.65rem 0.75rem;
 		display: flex;
 		flex-direction: column;
-		gap: 0.15rem;
-		font-size: 0.78rem;
+		gap: 0.2rem;
+		font-size: 12px;
 	}
 
 	.count-chip strong {
-		font-size: 1.1rem;
+		font-size: 20px;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.workspace-grid {

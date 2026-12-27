@@ -2,6 +2,9 @@
 	import { untrack } from 'svelte';
 	import {
 		ApiClientError,
+		clearDuplicateReview,
+		completeLeadTask,
+		createLeadTask,
 		dispatchChannelAction,
 		fetchLeadDetail,
 		fetchLeadTimeline,
@@ -11,6 +14,7 @@
 	import LeadListPanel from '#lib/components/LeadListPanel.svelte';
 	import MaskedContactCard from '#lib/components/MaskedContactCard.svelte';
 	import PipelineBoard from '#lib/components/PipelineBoard.svelte';
+	import StatusState from '#lib/components/StatusState.svelte';
 	import TimelineComposer from '#lib/components/TimelineComposer.svelte';
 	import {
 		SYNTHETIC_CONSENT_BY_LEAD,
@@ -21,6 +25,7 @@
 	import { workspaceUi } from '#lib/stores/workspace.svelte.ts';
 	import {
 		DEFAULT_CLIENT_PAGE_LIMIT,
+		PIPELINE_STAGES,
 		type Channel,
 		type LeadStage,
 		type MaskedLead,
@@ -37,6 +42,9 @@
 
 	let selectedLead = $state<MaskedLead | null>(null);
 	let openTasks = $state<TaskSummary[]>([]);
+	let duplicateReviewPending = $state(false);
+	let clearingDuplicate = $state(false);
+	let loadingDetail = $state(false);
 	let interactions = $state<TimelineInteraction[]>([]);
 	let loadingTimeline = $state(false);
 	let timelineError = $state<string | null>(null);
@@ -56,9 +64,41 @@
 	let previewTaskExtras = $state<Record<string, TaskSummary[]>>({});
 	let newTaskTitle = $state('');
 	let newTaskDue = $state('2026-12-28');
+	let savingTask = $state(false);
+	let completingTaskId = $state<string | null>(null);
 	let taskFeedback = $state<string | null>(null);
 	let taskError = $state<string | null>(null);
 	let taskStartMs = $state(Date.now());
+
+	let stageCounts = $derived.by(() => {
+		const counts: Partial<Record<LeadStage, number>> = {};
+		for (const s of PIPELINE_STAGES) counts[s.id] = 0;
+		for (const l of leads) counts[l.stage] = (counts[l.stage] ?? 0) + 1;
+		return counts;
+	});
+
+	let activePipelineCount = $derived(
+		leads.filter((l) => l.stage !== 'enrolled' && l.stage !== 'closed_lost').length
+	);
+	let openTasksCount = $derived(openTasks.filter((t) => t.status === 'open').length);
+
+	let groupedTasks = $derived.by(() => {
+		const todayPrefix = new Date().toISOString().slice(0, 10);
+		const overdue: TaskSummary[] = [];
+		const today: TaskSummary[] = [];
+		const upcoming: TaskSummary[] = [];
+		for (const task of openTasks) {
+			const day = task.due_at.slice(0, 10);
+			if (day < todayPrefix && task.status === 'open') overdue.push(task);
+			else if (day === todayPrefix) today.push(task);
+			else upcoming.push(task);
+		}
+		return [
+			{ key: 'overdue', label: 'Overdue', items: overdue },
+			{ key: 'today', label: 'Today', items: today },
+			{ key: 'upcoming', label: 'Upcoming', items: upcoming }
+		];
+	});
 
 	async function loadLeads() {
 		stageFeedback = null;
@@ -116,6 +156,7 @@
 		lastFailedAction = null;
 
 		if (workspaceUi.previewMode) {
+			duplicateReviewPending = false;
 			const baseTasks = SYNTHETIC_TASKS_BY_LEAD[lead.id] ?? [];
 			const extraTasks = previewTaskExtras[lead.id] ?? [];
 			openTasks = [...extraTasks, ...baseTasks];
@@ -130,14 +171,24 @@
 			return;
 		}
 
+		loadingDetail = true;
 		loadingTimeline = true;
 		timelineError = null;
+		taskError = null;
 		try {
 			const detail = await fetchLeadDetail(lead.id);
 			selectedLead = detail.lead;
 			openTasks = detail.open_tasks;
-		} catch {
+			duplicateReviewPending = Boolean(detail.duplicate_review_pending);
+		} catch (err) {
 			openTasks = [];
+			duplicateReviewPending = false;
+			if (err instanceof ApiClientError) {
+				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
+				taskError = `HTTP ${err.status}: ${err.message}`;
+			}
+		} finally {
+			loadingDetail = false;
 		}
 
 		try {
@@ -167,6 +218,7 @@
 			selectedLead = updated;
 			leads = leads.map((l) => (l.id === updated.id ? updated : l));
 			stageFeedback = `Preview stage updated to '${nextStage}'.`;
+			workspaceUi.addToast('ok', `Stage moved to ${nextStage}.`);
 			workspaceUi.recordFollowUp(Date.now() - taskStartMs, false);
 			return;
 		}
@@ -177,6 +229,7 @@
 			selectedLead = updated;
 			leads = leads.map((l) => (l.id === updated.id ? updated : l));
 			stageFeedback = `Stage updated to '${updated.stage}'.`;
+			workspaceUi.addToast('ok', `Stage updated to ${updated.stage}.`);
 			workspaceUi.recordFollowUp(Date.now() - taskStartMs, false);
 		} catch (err) {
 			workspaceUi.recordFollowUp(Date.now() - taskStartMs, true);
@@ -260,7 +313,26 @@
 		);
 	}
 
-	function handleCreateFollowUp(e: SubmitEvent) {
+	async function handleClearDuplicateReview() {
+		if (!selectedLead || workspaceUi.previewMode) return;
+		clearingDuplicate = true;
+		try {
+			await clearDuplicateReview(selectedLead.id);
+			duplicateReviewPending = false;
+			workspaceUi.addToast('ok', 'Duplicate review flag cleared.');
+		} catch (err) {
+			if (err instanceof ApiClientError) {
+				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
+				workspaceUi.addToast('err', `HTTP ${err.status}: ${err.message}`);
+			} else {
+				workspaceUi.addToast('err', 'Unable to clear duplicate flag.');
+			}
+		} finally {
+			clearingDuplicate = false;
+		}
+	}
+
+	async function handleCreateFollowUp(e: SubmitEvent) {
 		e.preventDefault();
 		if (!selectedLead) return;
 		taskFeedback = null;
@@ -271,34 +343,84 @@
 			workspaceUi.recordFollowUp(Date.now() - taskStartMs, true);
 			return;
 		}
-		if (!workspaceUi.previewMode) {
-			taskError =
-				'Follow-up task creation endpoint is not yet in contracts/openapi.json (enable UI Preview to test form flow).';
-			workspaceUi.recordFollowUp(Date.now() - taskStartMs, true);
+		const targetDue = new Date(`${newTaskDue}T23:59:59Z`);
+		const dueIso = (targetDue.getTime() <= Date.now()
+			? new Date(Date.now() + 3_600_000)
+			: targetDue
+		).toISOString();
+
+		if (workspaceUi.previewMode) {
+			const created: TaskSummary = {
+				id: `preview-task-${Date.now()}`,
+				title,
+				status: 'open',
+				due_at: dueIso
+			};
+			previewTaskExtras = {
+				...previewTaskExtras,
+				[selectedLead.id]: [created, ...(previewTaskExtras[selectedLead.id] ?? [])]
+			};
+			openTasks = [created, ...openTasks];
+			newTaskTitle = '';
+			taskFeedback = 'Follow-up task added in client preview.';
+			workspaceUi.addToast('ok', 'Follow-up task created.');
+			workspaceUi.recordFollowUp(Date.now() - taskStartMs, false);
 			return;
 		}
-		const dueIso = new Date(`${newTaskDue}T10:00:00Z`).toISOString();
-		const created: TaskSummary = {
-			id: `preview-task-${Date.now()}`,
-			title,
-			status: 'open',
-			due_at: dueIso
-		};
-		previewTaskExtras = {
-			...previewTaskExtras,
-			[selectedLead.id]: [created, ...(previewTaskExtras[selectedLead.id] ?? [])]
-		};
-		openTasks = [created, ...openTasks];
-		newTaskTitle = '';
-		taskFeedback = 'Follow-up task added in client preview.';
-		workspaceUi.recordFollowUp(Date.now() - taskStartMs, false);
+
+		savingTask = true;
+		try {
+			const created = await createLeadTask(selectedLead.id, { title, due_at: dueIso });
+			openTasks = [created, ...openTasks];
+			newTaskTitle = '';
+			taskFeedback = 'Follow-up task created.';
+			workspaceUi.addToast('ok', 'Follow-up task created.');
+			workspaceUi.recordFollowUp(Date.now() - taskStartMs, false);
+		} catch (err) {
+			workspaceUi.recordFollowUp(Date.now() - taskStartMs, true);
+			if (err instanceof ApiClientError) {
+				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
+				taskError =
+					err.status === 404 || err.status === 501
+						? 'Follow-up task endpoint pending Phase 2 backend rollout.'
+						: `HTTP ${err.status}: ${err.message}`;
+			} else {
+				taskError = 'Unable to create follow-up task.';
+			}
+		} finally {
+			savingTask = false;
+		}
 	}
 
-	function togglePreviewTaskDone(taskId: string) {
-		if (!workspaceUi.previewMode) return;
-		openTasks = openTasks.map((t) =>
-			t.id === taskId ? { ...t, status: t.status === 'open' ? 'completed' : 'open' } : t
-		);
+	async function handleTaskAction(task: TaskSummary) {
+		if (!selectedLead) return;
+		taskFeedback = null;
+		taskError = null;
+		if (workspaceUi.previewMode) {
+			openTasks = openTasks.map((t) =>
+				t.id === task.id ? { ...t, status: t.status === 'open' ? 'completed' : 'open' } : t
+			);
+			return;
+		}
+		if (task.status !== 'open') return;
+		completingTaskId = task.id;
+		try {
+			await completeLeadTask(selectedLead.id, task.id);
+			openTasks = openTasks.map((t) => (t.id === task.id ? { ...t, status: 'completed' } : t));
+			taskFeedback = 'Follow-up task completed.';
+			workspaceUi.addToast('ok', 'Follow-up task completed.');
+			workspaceUi.recordFollowUp(Date.now() - taskStartMs, false);
+		} catch (err) {
+			workspaceUi.recordFollowUp(Date.now() - taskStartMs, true);
+			if (err instanceof ApiClientError) {
+				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
+				taskError = `HTTP ${err.status}: ${err.message}`;
+			} else {
+				taskError = 'Unable to complete follow-up task.';
+			}
+		} finally {
+			completingTaskId = null;
+		}
 	}
 
 	$effect(() => {
@@ -309,6 +431,29 @@
 		});
 	});
 </script>
+
+<section id="dashboard" class="kpi-strip" aria-label="Workspace metrics summary">
+	<div class="card kpi-card">
+		<span class="small-muted">Leads in Scope</span>
+		<strong class="kpi-val">{totalInScope}</strong>
+		<span class="badge badge-accent">Bounded queue</span>
+	</div>
+	<div class="card kpi-card">
+		<span class="small-muted">Active Pipeline</span>
+		<strong class="kpi-val">{activePipelineCount}</strong>
+		<span class="badge badge-cyan">In counselling</span>
+	</div>
+	<div class="card kpi-card">
+		<span class="small-muted">Open Follow-Ups</span>
+		<strong class="kpi-val">{openTasksCount}</strong>
+		<span class="badge">{selectedLead ? 'Selected lead' : 'No lead selected'}</span>
+	</div>
+	<div class="card kpi-card">
+		<span class="small-muted">Timeline Events</span>
+		<strong class="kpi-val">{interactions.length}</strong>
+		<span class="badge">Masked log</span>
+	</div>
+</section>
 
 <div class="workspace-grid">
 	<div class="left-col">
@@ -321,6 +466,7 @@
 			{offset}
 			loading={loadingList}
 			errorMessage={listError}
+			onRetry={loadLeads}
 			onSelectLead={selectLead}
 			onFilterChange={(s) => {
 				stageFilter = s;
@@ -338,10 +484,27 @@
 		{#if selectedLead}
 			<header class="card lead-banner">
 				<div>
-					<h2>{selectedLead.display_name}</h2>
-					<p class="muted subtitle">{selectedLead.programme}</p>
+					<h2>
+						{selectedLead.display_name}
+						{#if duplicateReviewPending}
+							<span class="badge badge-warn">Possible Duplicate</span>
+						{/if}
+					</h2>
+					<p class="small-muted subtitle">{selectedLead.programme} · {selectedLead.source}</p>
 				</div>
-				<button type="button" class="btn btn-secondary" onclick={loadLeads}>Refresh</button>
+				<div class="banner-actions">
+					{#if duplicateReviewPending && workspaceUi.sessionRole === 'manager' && !workspaceUi.previewMode}
+						<button
+							type="button"
+							class="btn btn-secondary"
+							disabled={clearingDuplicate}
+							onclick={handleClearDuplicateReview}
+						>
+							{clearingDuplicate ? 'Clearing...' : 'Clear Duplicate'}
+						</button>
+					{/if}
+					<button type="button" class="btn btn-secondary" onclick={loadLeads}>Refresh</button>
+				</div>
 			</header>
 
 			<MaskedContactCard lead={selectedLead} />
@@ -349,13 +512,14 @@
 			<PipelineBoard
 				currentStage={selectedLead.stage}
 				actorRole="counsellor"
+				{stageCounts}
 				updating={updatingStage}
 				statusMessage={stageFeedback}
 				errorMessage={stageError}
 				onUpdateStage={handleStageUpdate}
 			/>
 
-			<section class="card" aria-labelledby="tasks-heading">
+			<section id="tasks-section" class="card" aria-labelledby="tasks-heading">
 				<h3 id="tasks-heading">Follow-Up Tasks ({openTasks.length})</h3>
 				<form class="task-form" onsubmit={handleCreateFollowUp}>
 					<div class="field task-title-field">
@@ -364,14 +528,16 @@
 							id="followup-title"
 							type="text"
 							bind:value={newTaskTitle}
-							placeholder="e.g., Call parent after scholarship PDF review"
+							placeholder="e.g., Call parent re: scholarship"
 						/>
 					</div>
 					<div class="field task-due-field">
 						<label for="followup-due">Due date</label>
 						<input id="followup-due" type="date" bind:value={newTaskDue} />
 					</div>
-					<button type="submit" class="btn btn-secondary">Add Follow-Up</button>
+					<button type="submit" class="btn btn-primary" disabled={savingTask}>
+						{savingTask ? 'Saving...' : 'Add Follow-Up'}
+					</button>
 				</form>
 				{#if taskFeedback}
 					<p class="alert alert-ok task-alert" role="status">{taskFeedback}</p>
@@ -379,31 +545,54 @@
 				{#if taskError}
 					<p class="alert alert-warn task-alert" role="alert">{taskError}</p>
 				{/if}
-				{#if openTasks.length === 0}
-					<p class="muted empty-tasks">No follow-up tasks recorded for this lead.</p>
+				{#if loadingDetail}
+					<StatusState kind="loading" message="Loading follow-up tasks..." />
+				{:else if openTasks.length === 0}
+					<p class="small-muted empty-tasks">No follow-up tasks recorded for this lead.</p>
 				{:else}
-					<ul class="task-list">
-						{#each openTasks as task (task.id)}
-							<li class="task-row">
-								<div>
-									<strong>{task.title}</strong>
-									<span class="badge">{task.status}</span>
+					<div class="task-groups">
+						{#each groupedTasks as grp}
+							{#if grp.items.length > 0}
+								<div class="task-group">
+									<div class="group-head">
+										<span class="group-title">{grp.label}</span>
+										<span class={['badge', grp.key === 'overdue' ? 'badge-err' : grp.key === 'today' ? 'badge-warn' : '']}>
+											{grp.items.length}
+										</span>
+									</div>
+									<ul class="task-list">
+										{#each grp.items as task (task.id)}
+											<li class="task-row">
+												<div>
+													<strong>{task.title}</strong>
+													<span class={['badge', task.status === 'completed' ? 'badge-ok' : 'badge-accent']}>
+														{task.status}
+													</span>
+												</div>
+												<div class="task-actions">
+													<span class="badge">Due {new Date(task.due_at).toLocaleDateString()}</span>
+													{#if workspaceUi.previewMode || task.status === 'open'}
+														<button
+															type="button"
+															class="btn btn-secondary"
+															disabled={completingTaskId === task.id}
+															onclick={() => handleTaskAction(task)}
+														>
+															{completingTaskId === task.id
+																? 'Updating...'
+																: task.status === 'open'
+																	? 'Mark Done'
+																	: 'Reopen'}
+														</button>
+													{/if}
+												</div>
+											</li>
+										{/each}
+									</ul>
 								</div>
-								<div class="task-actions">
-									<span class="badge">Due {new Date(task.due_at).toLocaleDateString()}</span>
-									{#if workspaceUi.previewMode}
-										<button
-											type="button"
-											class="btn btn-secondary"
-											onclick={() => togglePreviewTaskDone(task.id)}
-										>
-											{task.status === 'open' ? 'Mark Done' : 'Reopen'}
-										</button>
-									{/if}
-								</div>
-							</li>
+							{/if}
 						{/each}
-					</ul>
+					</div>
 				{/if}
 			</section>
 
@@ -426,8 +615,8 @@
 		{:else}
 			<div class="card empty-workspace">
 				<h2>Counsellor Workspace</h2>
-				<p class="muted">
-					Select an assigned lead from the left panel, or sign in via Access &amp; System (or
+				<p class="small-muted">
+					Select an assigned lead from the left panel, or sign in via Access &amp; Health (or
 					enable the client-only synthetic UI preview from the top bar).
 				</p>
 			</div>
@@ -436,14 +625,49 @@
 </div>
 
 <style>
+	.kpi-strip {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 1rem;
+		margin-bottom: 1.25rem;
+	}
+
+	@media (max-width: 1024px) {
+		.kpi-strip {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	@media (max-width: 540px) {
+		.kpi-strip {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	.kpi-card {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.45rem;
+		padding: 1rem 1.15rem;
+	}
+
+	.kpi-val {
+		font-size: 26px;
+		font-weight: 700;
+		line-height: 1.1;
+		color: var(--text);
+		font-variant-numeric: tabular-nums;
+	}
+
 	.workspace-grid {
 		display: grid;
-		grid-template-columns: 340px minmax(0, 1fr);
+		grid-template-columns: 360px minmax(0, 1fr);
 		gap: 1.25rem;
 		align-items: start;
 	}
 
-	@media (max-width: 900px) {
+	@media (max-width: 960px) {
 		.workspace-grid {
 			grid-template-columns: 1fr;
 		}
@@ -452,7 +676,7 @@
 	.right-col {
 		display: flex;
 		flex-direction: column;
-		gap: 1rem;
+		gap: 1.15rem;
 	}
 
 	.lead-banner {
@@ -460,26 +684,34 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 1rem;
+		flex-wrap: wrap;
+	}
+
+	.banner-actions {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
 	}
 
 	h2 {
 		margin: 0;
-		font-size: 1.25rem;
+		font-size: 18px;
+		font-weight: 600;
 	}
 
 	h3 {
-		margin: 0 0 0.65rem;
-		font-size: 1rem;
+		margin: 0 0 0.75rem;
+		font-size: 16px;
+		font-weight: 600;
 	}
 
 	.subtitle {
 		margin: 0.2rem 0 0;
-		font-size: 0.9rem;
 	}
 
 	.empty-tasks {
 		margin: 0.75rem 0 0;
-		font-size: 0.875rem;
 	}
 
 	.task-form {
@@ -487,7 +719,7 @@
 		align-items: flex-end;
 		gap: 0.65rem;
 		flex-wrap: wrap;
-		margin-bottom: 0.75rem;
+		margin-bottom: 0.85rem;
 	}
 
 	.task-title-field {
@@ -496,11 +728,32 @@
 	}
 
 	.task-due-field {
-		width: 155px;
+		width: 165px;
 	}
 
 	.task-alert {
 		margin: 0 0 0.75rem;
+	}
+
+	.task-groups {
+		display: flex;
+		flex-direction: column;
+		gap: 0.85rem;
+	}
+
+	.group-head {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		margin-bottom: 0.45rem;
+	}
+
+	.group-title {
+		font-size: 12px;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		color: var(--muted);
 	}
 
 	.task-actions {
@@ -523,15 +776,17 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		gap: 0.5rem;
-		padding: 0.55rem 0.7rem;
+		gap: 0.65rem;
+		padding: 0.65rem 0.85rem;
 		border: 1px solid var(--border);
-		border-radius: 7px;
-		font-size: 0.875rem;
+		border-radius: 12px;
+		background: var(--bg);
+		font-size: 14px;
+		flex-wrap: wrap;
 	}
 
 	.empty-workspace {
-		padding: 2rem;
+		padding: 2.25rem;
 		text-align: center;
 	}
 </style>

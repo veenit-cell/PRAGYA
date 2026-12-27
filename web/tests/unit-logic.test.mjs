@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { ApiClientError, logoutStaff } from '../src/lib/api/client.ts';
+import {
+	ApiClientError,
+	clearDuplicateReview,
+	completeLeadTask,
+	createLeadTask,
+	fetchLeads,
+	loginStaff,
+	logoutStaff,
+	submitIntake,
+	updateRiskDisposition
+} from '../src/lib/api/client.ts';
 import { formatOwnerLabel, scopePreviewLeadsForRole } from '../src/lib/preview/synthetic.ts';
 import { canDispatchChannel, consentForChannel } from '../src/lib/utils/channels.ts';
 import {
@@ -9,6 +19,7 @@ import {
 	maskPhonePreview,
 	validateIntakeFields
 } from '../src/lib/utils/intake.ts';
+import { validateApiProxyPath } from '../src/lib/utils/proxy.ts';
 
 test('maskPhonePreview and maskEmailPreview obscure raw identifiers', () => {
 	assert.equal(maskPhonePreview('+91-00000-00188'), '******0188');
@@ -59,6 +70,120 @@ test('logoutStaff propagates server errors instead of reporting silent sign-out'
 	} finally {
 		globalThis.fetch = originalFetch;
 	}
+});
+
+test('client API operations match OpenAPI P0-009-2026-12-27-1 paths, clamping, and error handling', async () => {
+	const originalFetch = globalThis.fetch;
+	const calls = [];
+	globalThis.fetch = async (url, init) => {
+		const rawUrl = String(url);
+		const method = init?.method ?? 'GET';
+		const body = init?.body ? String(init.body) : '';
+		calls.push({ url: rawUrl, method, body });
+
+		if (rawUrl.startsWith('/api/leads?')) {
+			return new Response(JSON.stringify({ items: [], limit: 50, offset: 0, total_in_scope: 0 }), {
+				status: 200,
+				headers: { 'content-type': 'application/json' }
+			});
+		}
+		if (rawUrl === '/api/leads/lead-1/tasks' && method === 'POST') {
+			return new Response(
+				JSON.stringify({
+					id: 'task-1',
+					title: 'Verify brochure',
+					status: 'open',
+					due_at: '2026-12-30T10:00:00Z'
+				}),
+				{ status: 201, headers: { 'content-type': 'application/json' } }
+			);
+		}
+		if (rawUrl === '/api/leads/lead-1/tasks/task-1/complete' && method === 'POST') {
+			return new Response(null, { status: 204 });
+		}
+		if (rawUrl === '/api/leads/lead-1/duplicate-review' && method === 'POST') {
+			return new Response(null, { status: 204 });
+		}
+		if (rawUrl === '/api/manager/risk/risk-1' && method === 'PATCH') {
+			return new Response(
+				JSON.stringify({
+					id: 'risk-1',
+					session_id: 'sess-1',
+					score: -0.18,
+					model_version: 'v1',
+					explanation: {},
+					disposition: 'acknowledged',
+					created_at: '2026-12-27T10:00:00Z'
+				}),
+				{ status: 200, headers: { 'content-type': 'application/json' } }
+			);
+		}
+		if (rawUrl === '/api/auth/login') {
+			return new Response('Invalid credentials plain text', {
+				status: 401,
+				headers: { 'content-type': 'text/plain' }
+			});
+		}
+		return new Response(JSON.stringify({ error: 'unexpected' }), { status: 500 });
+	};
+
+	try {
+		await fetchLeads({ limit: 999, offset: -5, stage: 'new' });
+		assert.equal(calls[0].url, '/api/leads?limit=50&offset=0&stage=new');
+
+		const createdTask = await createLeadTask('lead-1', {
+			title: 'Verify brochure',
+			due_at: '2026-12-30T10:00:00Z'
+		});
+		assert.equal(createdTask.id, 'task-1');
+
+		await completeLeadTask('lead-1', 'task-1');
+		await clearDuplicateReview('lead-1');
+
+		const updatedRisk = await updateRiskDisposition('risk-1', 'acknowledged');
+		assert.equal(updatedRisk.disposition, 'acknowledged');
+
+		await assert.rejects(
+			() => loginStaff('counsellor@example.edu', 'wrong'),
+			(err) =>
+				err instanceof ApiClientError &&
+				err.status === 401 &&
+				err.message.includes('Invalid credentials plain text')
+		);
+
+		assert.equal(typeof submitIntake, 'function');
+	} finally {
+		globalThis.fetch = originalFetch;
+	}
+});
+
+test('validateApiProxyPath allows OpenAPI routes and blocks traversal or unknown routes', () => {
+	assert.deepEqual(validateApiProxyPath('health'), { ok: true, normalizedPath: 'health' });
+	assert.deepEqual(validateApiProxyPath('/leads/abc-123/tasks/def-456/complete/'), {
+		ok: true,
+		normalizedPath: 'leads/abc-123/tasks/def-456/complete'
+	});
+	assert.deepEqual(validateApiProxyPath('manager/risk/risk-1'), {
+		ok: true,
+		normalizedPath: 'manager/risk/risk-1'
+	});
+
+	for (const bad of [
+		'',
+		'../secret',
+		'leads/..%2F..%2Fetc%2Fpasswd',
+		'leads\\123',
+		'http://127.0.0.1:8080/leads',
+		'leads@evil.test'
+	]) {
+		const res = validateApiProxyPath(bad);
+		assert.equal(res.ok, false, `Expected invalid path for ${bad}`);
+		assert.equal(res.status, 400);
+	}
+
+	const unknown = validateApiProxyPath('admin/export');
+	assert.equal(unknown.ok, false);
+	assert.equal(unknown.status, 404);
 });
 
 test('scopePreviewLeadsForRole isolates counsellor, team_lead, and manager views', () => {
