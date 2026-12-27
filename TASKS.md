@@ -61,3 +61,9 @@ Repeat relevant checks before and after each phase change. Current verdict: **BL
 - [x] Add automated two-fresh-database integrity, privacy, timestamp, relationship and reproducibility checks.
 - [ ] Obtain Codex 2 independent retest of the submitted Phase 1 commit and source-matched outputs.
 - [ ] Complete Antigravity browser-through-Caddy test on the accepted integration revision; only the auditor may accept Phase 1.
+
+## 2026-12-27 — Demo and stress dataset separation
+
+- [x] Keep the development `--seed` fixture and 1,000/10,000 stress fixture distinct from explicit `--seed-demo`.
+- [x] Require the demo purpose flag and `pragya_demo` database name; reject development and stress seed commands there.
+- [x] Run two-fresh-database demo checks; submit the isolated follow-up commit for independent review.

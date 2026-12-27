@@ -1,0 +1,156 @@
+"""Two fresh, isolated 12-lead demo seed checks. No external provider traffic."""
+import argparse
+import base64
+import json
+import pathlib
+import re
+import secrets
+import subprocess
+import time
+import uuid
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+LOCAL = ROOT / ".local"
+
+def call(args, check=True):
+    result = subprocess.run(args, cwd=ROOT, text=True, capture_output=True, check=False)
+    if check and result.returncode:
+        raise RuntimeError(f"command exited {result.returncode}: {args[1:4]}\n{result.stderr[-1000:]}")
+    return result
+
+def query(docker, container, sql):
+    return call([docker, "exec", container, "psql", "-U", "pragya_migrator",
+                 "-d", "pragya_demo", "-At", "-F", "|", "-c", sql]).stdout.strip()
+
+def prepare(directory, project, image):
+    directory.mkdir(parents=True)
+    passwords = {name: secrets.token_hex(24) for name in ("migrator", "crm", "vault", "audit")}
+    keys = {name: base64.b64encode(secrets.token_bytes(32)).decode()
+            for name in ("VAULT_AEAD_KEY_V1", "VAULT_HMAC_KEY_V1")}
+    base = "postgres:5432/pragya_demo"
+    migration_url = f"postgres://pragya_migrator:{passwords['migrator']}@{base}"
+    env = [
+        "POSTGRES_DB=pragya_demo",
+        "POSTGRES_MIGRATOR_USER=pragya_migrator",
+        "POSTGRES_CRM_USER=pragya_crm",
+        "POSTGRES_VAULT_USER=pragya_vault",
+        "POSTGRES_AUDIT_USER=pragya_audit",
+        *(f"POSTGRES_{key.upper()}_PASSWORD={value}" for key, value in passwords.items()),
+        f"MIGRATION_DATABASE_URL={migration_url}",
+        f"DATABASE_URL=postgres://pragya_crm:{passwords['crm']}@{base}",
+        f"VAULT_DATABASE_URL=postgres://pragya_vault:{passwords['vault']}@{base}",
+        *(f"{key}={value}" for key, value in keys.items()),
+        "PRAGYA_BIND_HOST=127.0.0.1",
+    ]
+    (directory / "synthetic.env").write_text("\n".join(env) + "\n", encoding="utf-8")
+    (directory / "demo.env").write_text(
+        f"SEED_DATABASE_URL={migration_url}\nPRAGYA_DATASET_PURPOSE=demo\n", encoding="utf-8"
+    )
+    (directory / "dev.env").write_text(
+        f"SEED_DATABASE_URL={migration_url}\n", encoding="utf-8"
+    )
+    (directory / "stress.env").write_text(
+        f"SEED_DATABASE_URL={migration_url}\nPRAGYA_SYNTHETIC_DATASET=1\nPRAGYA_SYNTHETIC_SEED=2026\n",
+        encoding="utf-8"
+    )
+    override = f"""services:
+  postgres:
+    container_name: {project}-postgres
+    volumes: !override
+      - demo_pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+  migrate:
+    image: {image}
+  api:
+    image: {image}
+    container_name: {project}-api
+volumes:
+  demo_pgdata:
+"""
+    (directory / "compose.yml").write_text(override, encoding="utf-8")
+
+def fresh_run(docker, image, project, directory):
+    prepare(directory, project, image)
+    base = [docker, "compose", "-p", project, "--env-file", str(directory / "synthetic.env"),
+            "-f", str(ROOT / "docker-compose.yml"), "-f", str(directory / "compose.yml")]
+    container = project + "-postgres"
+    try:
+        call(base + ["config", "--quiet"])
+        call(base + ["up", "-d", "--no-build", "postgres", "migrate"])
+        migration = project + "-migrate-1"
+        status = ""
+        for _ in range(60):
+            status = call([docker, "inspect", migration, "--format",
+                           "{{.State.Status}} {{.State.ExitCode}}"]).stdout.strip()
+            if status.startswith("exited "):
+                break
+            time.sleep(0.5)
+        assert status == "exited 0", status
+        outputs = []
+        for _ in range(2):
+            result = call(base + ["run", "--rm", "--no-deps", "--env-from-file",
+                                  str(directory / "demo.env"), "api", "pragya-api", "--seed-demo"])
+            assert result.stdout.strip() == "Deterministic synthetic seed completed"
+            assert not re.search(r"[a-z0-9._]+@example\\.(?:org|edu)|\\+91-00000-[0-9]{5}",
+                                 result.stdout + result.stderr, re.I)
+            outputs.append(result.stdout)
+        assert outputs[0] == outputs[1]
+        for env_file, operation, expected in (
+            ("dev.env", "--seed", "use --seed-demo"),
+            ("stress.env", "--seed-scale", "cannot target the demo database"),
+            ("dev.env", "--seed-demo", "PRAGYA_DATASET_PURPOSE=demo"),
+        ):
+            rejected = call(base + ["run", "--rm", "--no-deps", "--env-from-file",
+                                    str(directory / env_file), "api", "pragya-api", operation],
+                            check=False)
+            assert rejected.returncode != 0 and expected in rejected.stderr
+        counts = query(docker, container, """
+SELECT (SELECT count(*) FROM tenants),(SELECT count(*) FROM teams),
+       (SELECT count(*) FROM users),(SELECT count(*) FROM leads),
+       (SELECT count(*) FROM student_pii),(SELECT count(*) FROM consent),
+       (SELECT count(*) FROM tasks),(SELECT count(*) FROM devices),
+       (SELECT count(*) FROM interactions),(SELECT count(*) FROM audit_events);
+""")
+        assert counts == "1|2|6|12|12|12|12|0|0|0", counts
+        invalid = query(docker, container, """
+SELECT count(*) FROM student_pii p JOIN leads l ON l.id=p.lead_id
+WHERE p.tenant_id <> l.tenant_id OR p.encrypted_phone IS NULL
+   OR p.encrypted_email IS NULL OR position('*' in p.masked_phone)=0
+   OR position('*' in p.masked_email)=0
+   OR l.created_at < '2026-12-01' OR l.created_at >= '2026-12-03';
+""")
+        assert invalid == "0", invalid
+        digest = query(docker, container, """
+SELECT encode(digest(string_agg(id::text||'|'||display_name||'|'||stage||'|'||owner_id::text,
+       E'\\n' ORDER BY id),'sha256'),'hex') FROM leads;
+""")
+        assert len(digest) == 64
+        result = {"project": project, "counts": counts, "invalid_rows": int(invalid),
+                  "logical_leads_sha256": digest, "separation_rejections": 3}
+        (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        return result
+    finally:
+        call(base + ["down"], check=False)  # Own containers only; keep own volume for audit.
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--docker", required=True)
+    parser.add_argument("--image", required=True)
+    args = parser.parse_args()
+    image_id = call([args.docker, "image", "inspect", args.image, "--format", "{{.Id}}"]).stdout.strip()
+    token = uuid.uuid4().hex[:8]
+    first = fresh_run(args.docker, args.image, f"pragya-demo-{token}-a",
+                      LOCAL / f"phase1-demo-{token}-a")
+    second = fresh_run(args.docker, args.image, f"pragya-demo-{token}-b",
+                       LOCAL / f"phase1-demo-{token}-b")
+    assert first["logical_leads_sha256"] == second["logical_leads_sha256"]
+    report = {"source_revision": call(["git", "rev-parse", "HEAD"]).stdout.strip(),
+              "source_dirty": bool(call(["git", "status", "--porcelain"]).stdout.strip()),
+              "image_id": image_id, "fresh_runs": [first, second]}
+    path = LOCAL / f"phase1-demo-{token}-report.json"
+    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({"result": "PASS", "report": str(path),
+                      "counts": first["counts"], "fresh_database_digests_identical": True}))
+
+if __name__ == "__main__":
+    main()

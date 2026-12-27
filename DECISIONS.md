@@ -65,3 +65,8 @@
 - Use the existing tenant as the synthetic institution and existing six employee identities. New device rows remain pending and cannot authorize real staff access. Communications and audit-activity rows are labeled simulated fixtures.
 - Derive logical choices from an explicit numeric seed using SHA-256 with domain separation; keep identifiers and logical digests stable. Preserve randomized vault encryption nonces, so ciphertext bytes are intentionally excluded from reproducibility claims.
 - Pin shell scripts to LF via `.gitattributes` because a Windows CRLF checkout broke the PostgreSQL init-role script in a fresh Linux container. Verify against two fresh disposable volumes before seeking auditor acceptance.
+
+## 2026-12-27 — Demo seed isolation
+
+- Use a separate `pragya_demo` database and disposable project-scoped volume for the small, repeatable demo fixture. Gate its CLI command with `PRAGYA_DATASET_PURPOSE=demo`; reject development and scale seed commands in that database.
+- Preserve the existing small development seed, previously verified stress generator, PostgreSQL schema and agreed OpenAPI contract. Demo isolation is a CLI/database boundary and adds no dependency or public API surface.
