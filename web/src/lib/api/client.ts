@@ -9,8 +9,9 @@ import {
 	type MaskedLead,
 	type TimelineInteraction,
 	type AuditEvent,
+	type RiskEvaluationSummary,
 	type RiskEvent
-} from '$lib/types';
+} from '#lib/types.ts';
 
 export class ApiClientError extends Error {
 	status: number;
@@ -23,28 +24,52 @@ export class ApiClientError extends Error {
 	}
 }
 
+function readCsrfCookie(): string | null {
+	if (typeof document === 'undefined') return null;
+	for (const part of document.cookie.split(';')) {
+		const [k, v] = part.trim().split('=');
+		if (k === 'pragya_csrf' && v) return decodeURIComponent(v);
+	}
+	return null;
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+	const method = (init?.method ?? 'GET').toUpperCase();
+	const isMutating = method !== 'GET' && method !== 'HEAD';
+	const csrf = isMutating ? readCsrfCookie() : null;
+
 	const res = await fetch(url, {
 		...init,
+		credentials: 'same-origin',
 		headers: {
 			'content-type': 'application/json',
+			...(csrf ? { 'x-csrf-token': csrf } : {}),
 			...(init?.headers ?? {})
 		}
 	});
 
+	const rawText = await res.text();
 	let payload: Record<string, unknown> = {};
-	try {
-		payload = (await res.json()) as Record<string, unknown>;
-	} catch {
-		payload = {};
+	if (rawText) {
+		try {
+			const parsed = JSON.parse(rawText);
+			if (parsed && typeof parsed === 'object') {
+				payload = parsed as Record<string, unknown>;
+			}
+		} catch {
+			// Framework-level rejections (e.g. Axum 400/422) may return text/plain
+			payload = {};
+		}
 	}
 
 	if (!res.ok) {
 		const code = typeof payload.error === 'string' ? payload.error : `http_${res.status}`;
+		const plainTextFallback =
+			rawText && typeof payload.message !== 'string' ? rawText.trim().slice(0, 240) : '';
 		const message =
 			typeof payload.message === 'string'
 				? payload.message
-				: `Request failed with HTTP ${res.status}`;
+				: plainTextFallback || `Request failed with HTTP ${res.status}`;
 		throw new ApiClientError(res.status, code, message);
 	}
 
@@ -57,11 +82,25 @@ export async function fetchHealth(): Promise<{ ok: boolean; status: number; data
 	return { ok: res.ok, status: res.status, data };
 }
 
+export async function fetchReadiness(): Promise<{
+	ok: boolean;
+	status: number;
+	data: HealthPayload;
+}> {
+	const res = await fetch('/api/ready');
+	const data = (await res.json()) as HealthPayload;
+	return { ok: res.ok, status: res.status, data };
+}
+
 export async function loginStaff(email: string, password: string): Promise<Record<string, unknown>> {
 	return requestJson('/api/auth/login', {
 		method: 'POST',
 		body: JSON.stringify({ email, password })
 	});
+}
+
+export async function logoutStaff(): Promise<void> {
+	await requestJson('/api/auth/logout', { method: 'POST', body: '{}' });
 }
 
 export interface IntakePayload {
@@ -143,6 +182,21 @@ export async function fetchManagerAudit(limit = 20): Promise<{ items: AuditEvent
 	return requestJson<{ items: AuditEvent[] }>(`/api/manager/audit?limit=${bounded}`);
 }
 
-export async function fetchManagerRisk(): Promise<{ items: RiskEvent[] }> {
-	return requestJson<{ items: RiskEvent[] }>('/api/manager/risk');
+export async function fetchManagerRisk(): Promise<{
+	items: RiskEvent[];
+	evaluation?: RiskEvaluationSummary | null;
+}> {
+	return requestJson<{ items: RiskEvent[]; evaluation?: RiskEvaluationSummary | null }>(
+		'/api/manager/risk'
+	);
+}
+
+export async function updateRiskDisposition(
+	riskId: string,
+	disposition: RiskEvent['disposition']
+): Promise<RiskEvent> {
+	return requestJson<RiskEvent>(`/api/manager/risk/${encodeURIComponent(riskId)}`, {
+		method: 'PATCH',
+		body: JSON.stringify({ disposition })
+	});
 }

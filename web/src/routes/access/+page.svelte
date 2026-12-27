@@ -1,5 +1,5 @@
 <script lang="ts">
-	import AccessPanel from '$lib/components/AccessPanel.svelte';
+	import AccessPanel from '#lib/components/AccessPanel.svelte';
 </script>
 
 <svelte:head>

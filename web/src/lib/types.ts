@@ -199,3 +199,34 @@ export interface StaffMemberRef {
 
 export const MAX_CLIENT_PAGE_LIMIT = 50;
 export const DEFAULT_CLIENT_PAGE_LIMIT = 20;
+
+export type SessionStatus =
+	| 'unknown'
+	| 'authenticated'
+	| 'unauthenticated'
+	| 'expired'
+	| 'revoked'
+	| 'denied';
+
+export interface DeviceRecord {
+	id: string;
+	device_label: string;
+	certificate_fingerprint: string;
+	status: 'pending' | 'enrolled' | 'revoked';
+	enrolled_at: string | null;
+}
+
+export type ConsentStatus = 'granted' | 'withdrawn' | 'pending' | 'unknown';
+export type ConsentByChannel = Partial<Record<Channel, ConsentStatus>>;
+
+export interface RiskEvaluationSummary {
+	model_version: string;
+	threshold: number | null;
+	precision: number | null;
+	recall: number | null;
+	false_positive_rate: number | null;
+	sample_counts?: Record<string, number>;
+	rules_baseline_note?: string;
+	is_synthetic_evaluation: boolean;
+	rules_fallback?: boolean;
+}

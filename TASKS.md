@@ -1,3 +1,8 @@
+<!-- PRAGYA APPROVED BASELINE P0-ARCH-1 P0-SEQ-1 -->
+> The project lead approved [P0-ARCH-1](PRAGYA_AUDIT_V2/audit/ARCHITECTURE_DECISIONS.md) and [P0-SEQ-1](PRAGYA_AUDIT_V2/audit/CANONICAL_BUILD_SEQUENCE.md), with ten recorded conditions. Those two files are the authoritative architecture and phase sequence. Conflicting phase, ownership or optional-scope statements below are historical and superseded. All twelve official EduCRM requirements remain mandatory.
+>
+> Phase 0 remains BLOCKED pending mandatory independent evidence. No later phase is approved. Final runtime verification requires fresh builds of current source. Optional AI follows independent dataset, privacy, database-integrity and reproducibility validation. Local-only channel demonstrations must be labeled simulations. Material architecture deviations require lead approval. See the [active task queue](PRAGYA_AUDIT_V2/audit/TASK_QUEUE.md).
+
 # Build checklist
 - [x] Verify toolchain and disk space (2026-12-26: `C:\` 1.38 GB free, `D:\` 113.27 GB free; `python` 3.15.2, `node` v24.22.2, `npm` 11.19.1, `git` 2.53.0 present; `cargo`, `docker`, `psql`, `caddy` missing)
 - [ ] Initialize repo and local health check (Phase 1 skeleton files, git repo, migrations, Compose/Caddy, `/health` endpoint, SvelteKit & ML stubs created; awaiting `cargo` and `docker` approval/install to build and execute `/health` + migrations live)
@@ -31,3 +36,18 @@ Update only after actual verification. Record blockers and decisions here.
 - [ ] Peer cross-check approves the current phase before advancing. Missing tools, unrun tests and static inspection are not passing runtime evidence.
 
 Repeat relevant checks before and after each phase change. Current verdict: **BLOCKED**, not production ready. Backend application files were preserved during this cross-check.
+
+## Phase 1 backend foundation and shared contract
+
+- [x] Read the master plan, project Markdown and original EduCRM case.
+- [x] Publish OpenAPI 0.1.0 and masked fixture in `contracts/`. Add migration job, runtime vault settings and database readiness route to the existing backend.
+- [x] Record static checks and frontend handoff in `docs/handoffs/phase-1.md` and skill discovery in `docs/SKILL_REGISTER.md`.
+- [ ] Generate and verify `api/Cargo.lock`. Run Cargo tests, Compose validation, migrations and live health/readiness using a disposable synthetic database when prerequisites are approved and available.
+- [ ] Antigravity cross-checks contract and fixture. Phase 1 requires peer review and successful runtime checks before Phase 2.
+
+## Phase 2 seed and persistence
+- [x] Record the passing isolated Phase 1 Compose run and Antigravity contract cross-check in the Phase 1 handoff.
+- [x] Resolve BE-03 and BE-04 and verify both against disposable PostgreSQL. See `docs/handoffs/phase-2.md`.
+- [x] Implement and verify same-tenant duplicate review with manager-only clearance on a fresh synthetic database.
+- [x] Prepare and locally test scoped follow-up creation and completion; audit Phase 0 remains blocked, so this is not phase acceptance.
+- [ ] Complete aggregate coverage, frontend acceptance and peer cross-check for Phase 2 after gate approval.

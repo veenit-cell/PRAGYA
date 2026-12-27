@@ -32,8 +32,14 @@ impl AppConfig {
             Ok("true") | Ok("1")
         );
 
-        let vault_aead_key = decode_32_byte_env("VAULT_AEAD_KEY_V1", allow_dev_actor_headers)?;
-        let vault_hmac_key = decode_32_byte_env("VAULT_HMAC_KEY_V1", allow_dev_actor_headers)?;
+        let (vault_aead_key, vault_hmac_key) = if database_url.is_some() {
+            Self::persistent_vault_keys()?
+        } else {
+            (
+                decode_32_byte_env("VAULT_AEAD_KEY_V1", true)?,
+                decode_32_byte_env("VAULT_HMAC_KEY_V1", true)?,
+            )
+        };
 
         Ok(Self {
             host,
@@ -44,9 +50,16 @@ impl AppConfig {
             vault_hmac_key,
         })
     }
+
+    pub fn persistent_vault_keys() -> Result<([u8; 32], [u8; 32]), String> {
+        Ok((
+            decode_32_byte_env("VAULT_AEAD_KEY_V1", false)?,
+            decode_32_byte_env("VAULT_HMAC_KEY_V1", false)?,
+        ))
+    }
 }
 
-fn decode_32_byte_env(var_name: &str, allow_ephemeral_dev: bool) -> Result<[u8; 32], String> {
+fn decode_32_byte_env(var_name: &str, allow_ephemeral: bool) -> Result<[u8; 32], String> {
     use base64::Engine as _;
     match env::var(var_name) {
         Ok(raw) if !raw.trim().is_empty() && !raw.starts_with("CHANGE_ME_") => {
@@ -57,22 +70,11 @@ fn decode_32_byte_env(var_name: &str, allow_ephemeral_dev: bool) -> Result<[u8; 
                 .try_into()
                 .map_err(|_| format!("{var_name} must decode to exactly 32 bytes"))
         }
-        _ if allow_ephemeral_dev => {
+        _ if allow_ephemeral => {
             let mut key = [0u8; 32];
             rand::rngs::OsRng.fill_bytes(&mut key);
             Ok(key)
         }
-        _ => {
-            // Standalone Phase 1 health-check mode without DB/dev flags still uses ephemeral non-persisted keys
-            if env::var("DATABASE_URL").unwrap_or_default().trim().is_empty() {
-                let mut key = [0u8; 32];
-                rand::rngs::OsRng.fill_bytes(&mut key);
-                Ok(key)
-            } else {
-                Err(format!(
-                    "{var_name} must be set to a base64-encoded 32-byte key when DATABASE_URL is configured"
-                ))
-            }
-        }
+        _ => Err(format!("{var_name} must be set to a base64-encoded 32-byte key")),
     }
 }

@@ -1,34 +1,50 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import {
 		ApiClientError,
 		fetchLeads,
 		fetchManagerAudit,
-		fetchManagerRisk
-	} from '$lib/api/client';
+		fetchManagerRisk,
+		updateRiskDisposition
+	} from '#lib/api/client.ts';
+	import DataTable from '#lib/components/DataTable.svelte';
+	import RiskReviewPanel from '#lib/components/RiskReviewPanel.svelte';
+	import StatusState from '#lib/components/StatusState.svelte';
 	import {
 		SYNTHETIC_AUDIT_EVENTS,
+		SYNTHETIC_DEVICES,
 		SYNTHETIC_RISK_EVENTS,
 		scopePreviewLeadsForRole
-	} from '$lib/preview/synthetic';
-	import { workspaceUi } from '$lib/stores/workspace.svelte';
+	} from '#lib/preview/synthetic.ts';
+	import { workspaceUi } from '#lib/stores/workspace.svelte.ts';
 	import {
 		PIPELINE_STAGES,
 		type AuditEvent,
+		type DeviceRecord,
 		type MaskedLead,
+		type RiskEvaluationSummary,
 		type RiskEvent
-	} from '$lib/types';
+	} from '#lib/types.ts';
 
 	let leads = $state<MaskedLead[]>([]);
 	let totalLeads = $state<number | null>(null);
 	let leadsError = $state<string | null>(null);
 
+	let devices = $state<DeviceRecord[]>([]);
 	let auditEvents = $state<AuditEvent[]>([]);
 	let auditError = $state<string | null>(null);
 
 	let riskEvents = $state<RiskEvent[]>([]);
+	let riskEvaluation = $state<RiskEvaluationSummary | null>(null);
 	let riskError = $state<string | null>(null);
+	let updatingRiskId = $state<string | null>(null);
+	let dispositionFeedback = $state<string | null>(null);
+	let dispositionError = $state<string | null>(null);
 	let loading = $state(false);
+
+	function isAccessDenial(msg: string | null): boolean {
+		return Boolean(msg && (msg.startsWith('HTTP 401:') || msg.startsWith('HTTP 403:')));
+	}
 
 	let funnelCounts = $derived(
 		PIPELINE_STAGES.map((s) => ({
@@ -39,16 +55,21 @@
 	);
 
 	async function loadManagerWorkspace() {
+		dispositionFeedback = null;
+		dispositionError = null;
 		if (workspaceUi.previewMode) {
-			leads = scopePreviewLeadsForRole('manager');
+			leads = scopePreviewLeadsForRole('manager', workspaceUi.previewCreatedLeads);
 			totalLeads = leads.length;
 			leadsError = null;
+			devices = SYNTHETIC_DEVICES;
 			auditEvents = SYNTHETIC_AUDIT_EVENTS;
 			auditError = null;
 			riskEvents = SYNTHETIC_RISK_EVENTS;
+			riskEvaluation = null;
 			riskError = null;
 			return;
 		}
+		devices = [];
 
 		loading = true;
 		leadsError = null;
@@ -68,6 +89,9 @@
 			leads = [];
 			totalLeads = null;
 			const err = leadsRes.reason;
+			if (err instanceof ApiClientError) {
+				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
+			}
 			leadsError =
 				err instanceof ApiClientError
 					? `HTTP ${err.status}: ${err.message}`
@@ -79,6 +103,9 @@
 		} else {
 			auditEvents = [];
 			const err = auditRes.reason;
+			if (err instanceof ApiClientError) {
+				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
+			}
 			auditError =
 				err instanceof ApiClientError && (err.status === 404 || err.status === 501)
 					? 'Audit ledger endpoint pending Phase 3 backend implementation.'
@@ -89,12 +116,17 @@
 
 		if (riskRes.status === 'fulfilled') {
 			riskEvents = riskRes.value.items;
+			riskEvaluation = riskRes.value.evaluation ?? null;
 		} else {
 			riskEvents = [];
+			riskEvaluation = null;
 			const err = riskRes.reason;
+			if (err instanceof ApiClientError) {
+				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
+			}
 			riskError =
 				err instanceof ApiClientError && (err.status === 404 || err.status === 501)
-					? 'Risk alert endpoint pending Phase 6 ML integration.'
+					? 'Risk alert endpoint pending Phase 5 ML integration.'
 					: err instanceof ApiClientError
 						? `HTTP ${err.status}: ${err.message}`
 						: 'Unable to load risk alerts.';
@@ -103,17 +135,37 @@
 		loading = false;
 	}
 
-	function updatePreviewDisposition(id: string, disposition: RiskEvent['disposition']) {
-		riskEvents = riskEvents.map((r) => (r.id === id ? { ...r, disposition } : r));
+	async function handleRiskDisposition(id: string, disposition: RiskEvent['disposition']) {
+		dispositionFeedback = null;
+		dispositionError = null;
+		if (workspaceUi.previewMode) {
+			riskEvents = riskEvents.map((r) => (r.id === id ? { ...r, disposition } : r));
+			dispositionFeedback = `Preview alert marked '${disposition}'.`;
+			return;
+		}
+
+		updatingRiskId = id;
+		try {
+			const updated = await updateRiskDisposition(id, disposition);
+			riskEvents = riskEvents.map((r) => (r.id === id ? updated : r));
+			dispositionFeedback = `Alert disposition updated to '${updated.disposition}'.`;
+		} catch (err) {
+			dispositionError =
+				err instanceof ApiClientError && (err.status === 404 || err.status === 501)
+					? 'Risk disposition endpoint pending Phase 5 backend contract.'
+					: err instanceof ApiClientError
+						? `HTTP ${err.status}: ${err.message}`
+						: 'Unable to update risk disposition.';
+		} finally {
+			updatingRiskId = null;
+		}
 	}
 
 	$effect(() => {
 		workspaceUi.previewMode;
-		loadManagerWorkspace();
-	});
-
-	onMount(() => {
-		loadManagerWorkspace();
+		untrack(() => {
+			loadManagerWorkspace();
+		});
 	});
 </script>
 
@@ -133,7 +185,11 @@
 		</div>
 
 		{#if leadsError}
-			<p class="alert alert-err" role="alert">{leadsError}</p>
+			<StatusState
+				kind={isAccessDenial(leadsError) ? 'denied' : 'error'}
+				title={isAccessDenial(leadsError) ? 'Manager Access Restricted' : 'Unable to Load Funnel'}
+				message={leadsError}
+			/>
 		{:else}
 			<div class="funnel-grid">
 				{#each funnelCounts as row}
@@ -155,62 +211,43 @@
 						Office device certificates require manager enrollment and revocation control.
 					</p>
 				</div>
-				<span class="badge badge-warn">Phase 3 Gate</span>
+				<span class={['badge', workspaceUi.previewMode ? 'badge-accent' : 'badge-warn']}>
+					{workspaceUi.previewMode ? 'Preview Fixtures' : 'Phase 3 Backend'}
+				</span>
 			</div>
-			<p class="muted panel-note">
-				Device enrollment and revocation API endpoints are scheduled in Phase 3 alongside Caddy
-				mTLS client certificate enforcement.
-			</p>
-		</section>
-
-		<section class="card" aria-labelledby="risk-heading">
-			<div class="section-head">
-				<div>
-					<h2 id="risk-heading">Advisory Risk Review Alerts</h2>
-					<p class="muted caption">
-						Alerts are advisory for manager review only — never automatic disciplinary decisions.
-					</p>
-				</div>
-			</div>
-
-			{#if riskError}
-				<p class="alert" role="status">{riskError}</p>
-			{:else if riskEvents.length === 0}
-				<p class="muted empty-box">No open anomaly alerts recorded.</p>
+			{#if devices.length > 0}
+				<DataTable
+					caption="Enrolled office device status"
+					columns={[
+						{ key: 'device_label', label: 'Device' },
+						{ key: 'certificate_fingerprint', label: 'Cert Fingerprint', mono: true },
+						{ key: 'status', label: 'Status' }
+					]}
+					rows={devices.map((d) => ({
+						device_label: d.device_label,
+						certificate_fingerprint: d.certificate_fingerprint,
+						status: d.status
+					}))}
+				/>
 			{:else}
-				<ul class="list-stack">
-					{#each riskEvents as evt (evt.id)}
-						<li class="item-card">
-							<div class="item-top">
-								<strong>Session {evt.session_id}</strong>
-								<span class="badge badge-warn">Score: {evt.score.toFixed(2)}</span>
-							</div>
-							<p class="muted meta-line">
-								Model: {evt.model_version} · Disposition: <strong>{evt.disposition}</strong>
-							</p>
-							{#if workspaceUi.previewMode}
-								<div class="disposition-row">
-									<button
-										type="button"
-										class="btn btn-secondary"
-										onclick={() => updatePreviewDisposition(evt.id, 'acknowledged')}
-									>
-										Acknowledge
-									</button>
-									<button
-										type="button"
-										class="btn btn-secondary"
-										onclick={() => updatePreviewDisposition(evt.id, 'benign')}
-									>
-										Mark Benign
-									</button>
-								</div>
-							{/if}
-						</li>
-					{/each}
-				</ul>
+				<StatusState
+					kind="empty"
+					title="Live Device Registry Pending"
+					message="Device enrollment and revocation API endpoints are scheduled in Phase 3 alongside Caddy mTLS enforcement. Toggle UI Preview to inspect the device table layout."
+				/>
 			{/if}
 		</section>
+
+		<RiskReviewPanel
+			events={riskEvents}
+			evaluation={riskEvaluation}
+			errorMessage={riskError}
+			previewMode={workspaceUi.previewMode}
+			updatingId={updatingRiskId}
+			{dispositionFeedback}
+			{dispositionError}
+			onChangeDisposition={handleRiskDisposition}
+		/>
 	</div>
 
 	<section class="card" aria-labelledby="audit-heading">
@@ -224,7 +261,11 @@
 		</div>
 
 		{#if auditError}
-			<p class="alert" role="status">{auditError}</p>
+			<StatusState
+				kind={isAccessDenial(auditError) ? 'denied' : 'empty'}
+				title={isAccessDenial(auditError) ? 'Audit Access Restricted' : 'Audit Ledger Status'}
+				message={auditError}
+			/>
 		{:else if auditEvents.length === 0}
 			<p class="muted empty-box">No audit events returned.</p>
 		{:else}
@@ -325,43 +366,9 @@
 		font-size: 1.2rem;
 	}
 
-	.panel-note,
 	.empty-box {
 		margin: 0;
 		font-size: 0.875rem;
-	}
-
-	.list-stack {
-		list-style: none;
-		padding: 0;
-		margin: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.65rem;
-	}
-
-	.item-card {
-		border: 1px solid var(--border);
-		border-radius: 8px;
-		padding: 0.75rem;
-	}
-
-	.item-top {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 0.5rem;
-	}
-
-	.meta-line {
-		margin: 0.35rem 0 0;
-		font-size: 0.8rem;
-	}
-
-	.disposition-row {
-		margin-top: 0.6rem;
-		display: flex;
-		gap: 0.5rem;
 	}
 
 	.table-wrap {

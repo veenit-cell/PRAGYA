@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { PIPELINE_STAGES, type LeadStage, type Role } from '$lib/types';
+	import { PIPELINE_STAGES, type LeadStage, type Role } from '#lib/types.ts';
 
 	let {
 		currentStage,
@@ -75,6 +75,20 @@
 				{updating ? 'Updating...' : 'Update Stage'}
 			</button>
 		</form>
+
+		<div class="quick-stage-row" role="group" aria-label="Keyboard quick stage transitions">
+			<span class="muted quick-label">Quick transition:</span>
+			{#each validNextStages as nextId}
+				<button
+					type="button"
+					class="btn btn-secondary"
+					disabled={updating}
+					onclick={() => onUpdateStage(nextId)}
+				>
+					Move to {PIPELINE_STAGES.find((s) => s.id === nextId)?.label ?? nextId}
+				</button>
+			{/each}
+		</div>
 	{:else}
 		<p class="muted terminal-note">
 			No further transitions available for role <strong>{actorRole}</strong> from this stage.
@@ -142,6 +156,18 @@
 	.transition-select {
 		min-width: 220px;
 		flex: 1;
+	}
+
+	.quick-stage-row {
+		margin-top: 0.75rem;
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+
+	.quick-label {
+		font-size: 0.8rem;
 	}
 
 	.terminal-note {

@@ -6,7 +6,7 @@ import type {
 	StaffMemberRef,
 	TaskSummary,
 	TimelineInteraction
-} from '$lib/types';
+} from '#lib/types.ts';
 
 export const SYNTHETIC_TENANT_ID = '00000000-0000-0000-2026-000000000001';
 export const TEAM_NORTH_ID = '00000000-0000-0000-2026-000100000001';
@@ -208,18 +208,95 @@ export const SYNTHETIC_RISK_EVENTS: RiskEvent[] = [
 		score: -0.18,
 		model_version: 'untrained-preview',
 		explanation: {
-			note: 'Preview fixture only — Phase 6 Isolation Forest evaluation will populate measured scores.',
-			denied_export_attempts: 2
+			record_view_count: 42,
+			failed_access: 1,
+			denied_export_attempts: 2,
+			off_hours_activity: 1,
+			new_device_events: 0,
+			advisory_note:
+				'Preview fixture only — Phase 5 Isolation Forest evaluation will supply measured scores and feature deviations.'
 		},
 		disposition: 'open',
 		created_at: '2026-12-01T10:30:00Z'
+	},
+	{
+		id: 'risk-02',
+		session_id: 'sess-preview-02',
+		score: -0.09,
+		model_version: 'rules-fallback-preview',
+		explanation: {
+			record_view_count: 19,
+			failed_access: 3,
+			denied_export_attempts: 0,
+			off_hours_activity: 0,
+			new_device_events: 1,
+			advisory_note:
+				'Preview fixture demonstrating rules-only fallback context when ML threshold is unavailable.'
+		},
+		disposition: 'acknowledged',
+		created_at: '2026-12-01T11:15:00Z'
 	}
 ];
 
-export function scopePreviewLeadsForRole(role: Role): MaskedLead[] {
-	if (role === 'manager') return SYNTHETIC_LEADS;
+export function scopePreviewLeadsForRole(role: Role, extraLeads: MaskedLead[] = []): MaskedLead[] {
+	const combined = [...extraLeads, ...SYNTHETIC_LEADS];
+	if (role === 'manager') return combined;
 	if (role === 'team_lead') {
-		return SYNTHETIC_LEADS.filter((l) => l.team_id === TEAM_NORTH_ID);
+		return combined.filter((l) => l.team_id === TEAM_NORTH_ID);
 	}
-	return SYNTHETIC_LEADS.filter((l) => l.owner_id === '00000000-0000-0000-2026-000200000004');
+	return combined.filter((l) => l.owner_id === '00000000-0000-0000-2026-000200000004');
 }
+
+export function formatOwnerLabel(ownerId: string | null): string {
+	if (!ownerId) return 'Unassigned';
+	const match = SYNTHETIC_STAFF.find((s) => s.id === ownerId);
+	return match ? match.display_name : `Owner ${ownerId.slice(0, 8)}…`;
+}
+
+export const SYNTHETIC_DEVICES = [
+	{
+		id: 'dev-01',
+		device_label: 'Admissions Desk 01 (North)',
+		certificate_fingerprint: 'sha256:4a91...c801',
+		status: 'enrolled' as const,
+		enrolled_at: '2026-12-01T08:30:00Z'
+	},
+	{
+		id: 'dev-02',
+		device_label: 'Admissions Desk 02 (South)',
+		certificate_fingerprint: 'sha256:7b12...f410',
+		status: 'pending' as const,
+		enrolled_at: null
+	},
+	{
+		id: 'dev-03',
+		device_label: 'Replaced Terminal (Revoked)',
+		certificate_fingerprint: 'sha256:9d04...119a',
+		status: 'revoked' as const,
+		enrolled_at: '2026-11-15T09:00:00Z'
+	}
+];
+
+export const SYNTHETIC_CONSENT_BY_LEAD: Record<
+	string,
+	Partial<Record<'call' | 'whatsapp' | 'sms' | 'email' | 'web_chat' | 'video' | 'walk_in', 'granted' | 'withdrawn' | 'pending'>>
+> = {
+	'00000000-0000-0000-2026-000300000001': {
+		call: 'granted',
+		whatsapp: 'granted',
+		sms: 'pending',
+		email: 'granted',
+		web_chat: 'granted',
+		video: 'granted',
+		walk_in: 'granted'
+	},
+	'00000000-0000-0000-2026-000300000002': {
+		call: 'granted',
+		whatsapp: 'withdrawn',
+		sms: 'withdrawn',
+		email: 'granted',
+		web_chat: 'granted',
+		video: 'pending',
+		walk_in: 'granted'
+	}
+};

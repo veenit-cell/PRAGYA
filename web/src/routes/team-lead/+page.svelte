@@ -1,5 +1,5 @@
 <script lang="ts">
-	import TeamLeadView from '$lib/components/TeamLeadView.svelte';
+	import TeamLeadView from '#lib/components/TeamLeadView.svelte';
 </script>
 
 <svelte:head>

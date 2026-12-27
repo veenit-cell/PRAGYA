@@ -9,8 +9,8 @@ use uuid::Uuid;
 use crate::{
     crm::{
         models::{
-            AssignLeadRequest, IntakeRequest, LeadDetailResponse, LeadStage, LeadsListResponse,
-            LeadsQuery, MaskedLead, TaskSummary, UpdateStageRequest,
+            AssignLeadRequest, CreateTaskRequest, IntakeRequest, LeadDetailResponse, LeadStage,
+            LeadsListResponse, LeadsQuery, MaskedLead, TaskSummary, UpdateStageRequest,
         },
         pipeline::validate_stage_transition,
         seed::{
@@ -19,14 +19,18 @@ use crate::{
         store::{is_open_stage, pick_least_loaded_counsellor, BoxFuture, CrmRepository},
     },
     error::ApiError,
-    policy::{can_access_lead, can_assign_lead, validate_pagination, ActorContext, Role},
+    policy::{
+        can_access_lead, can_assign_lead, require_duplicate_reviewer, validate_pagination, ActorContext,
+        Role,
+    },
     vault::{SealedContact, VaultCrypto},
 };
 
 #[derive(Clone)]
 struct StoredLead {
     lead: MaskedLead,
-    _sealed_pii: SealedContact,
+    sealed_pii: SealedContact,
+    duplicate_review_pending: bool,
     tasks: Vec<TaskSummary>,
 }
 
@@ -87,7 +91,8 @@ impl MemCrmStore {
                 spec.id,
                 StoredLead {
                     lead: masked_lead,
-                    _sealed_pii: sealed,
+                    sealed_pii: sealed,
+                    duplicate_review_pending: false,
                     tasks: vec![task],
                 },
             );
@@ -150,6 +155,13 @@ impl CrmRepository for MemCrmStore {
                 )
                 .map_err(|e| ApiError::Validation(e.to_string()))?;
 
+            let duplicate_review_pending = st.leads.values().any(|existing| {
+                existing.lead.tenant_id == tenant_id
+                    && sealed.match_tokens.iter().any(|token| {
+                        existing.sealed_pii.match_tokens.contains(token)
+                    })
+            });
+
             let lead = MaskedLead {
                 id: lead_id,
                 tenant_id,
@@ -170,7 +182,8 @@ impl CrmRepository for MemCrmStore {
                 lead_id,
                 StoredLead {
                     lead: lead.clone(),
-                    _sealed_pii: sealed,
+                    sealed_pii: sealed,
+                    duplicate_review_pending,
                     tasks: vec![],
                 },
             );
@@ -242,6 +255,8 @@ impl CrmRepository for MemCrmStore {
 
             Ok(LeadDetailResponse {
                 lead: stored.lead.clone(),
+                duplicate_review_pending: (actor.role == Role::Manager)
+                    .then_some(stored.duplicate_review_pending),
                 open_tasks: stored
                     .tasks
                     .iter()
@@ -249,6 +264,68 @@ impl CrmRepository for MemCrmStore {
                     .cloned()
                     .collect(),
             })
+        })
+    }
+
+    fn clear_duplicate_review<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        lead_id: Uuid,
+    ) -> BoxFuture<'a, Result<(), ApiError>> {
+        Box::pin(async move {
+            require_duplicate_reviewer(actor)?;
+            let mut st = self.state.write().map_err(|_| ApiError::Config)?;
+            let stored = st.leads.get_mut(&lead_id).ok_or(ApiError::NotFound)?;
+            if stored.lead.tenant_id != actor.tenant_id {
+                return Err(ApiError::NotFound);
+            }
+            stored.duplicate_review_pending = false;
+            Ok(())
+        })
+    }
+
+    fn create_task<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        lead_id: Uuid,
+        req: CreateTaskRequest,
+    ) -> BoxFuture<'a, Result<TaskSummary, ApiError>> {
+        Box::pin(async move {
+            req.validate()?;
+            let mut st = self.state.write().map_err(|_| ApiError::Config)?;
+            let stored = st.leads.get_mut(&lead_id).ok_or(ApiError::NotFound)?;
+            can_access_lead(actor, stored.lead.tenant_id, stored.lead.team_id, stored.lead.owner_id)?;
+            if stored.lead.owner_id.is_none() {
+                return Err(ApiError::Validation("lead must have an owner before scheduling a task".to_string()));
+            }
+            let task = TaskSummary {
+                id: Uuid::new_v4(),
+                title: req.title.trim().to_string(),
+                status: "open".to_string(),
+                due_at: req.due_at,
+            };
+            stored.tasks.push(task.clone());
+            Ok(task)
+        })
+    }
+
+    fn complete_task<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        lead_id: Uuid,
+        task_id: Uuid,
+    ) -> BoxFuture<'a, Result<(), ApiError>> {
+        Box::pin(async move {
+            let mut st = self.state.write().map_err(|_| ApiError::Config)?;
+            let stored = st.leads.get_mut(&lead_id).ok_or(ApiError::NotFound)?;
+            can_access_lead(actor, stored.lead.tenant_id, stored.lead.team_id, stored.lead.owner_id)?;
+            let task = stored.tasks.iter_mut().find(|t| t.id == task_id).ok_or(ApiError::NotFound)?;
+            match task.status.as_str() {
+                "open" => task.status = "completed".to_string(),
+                "completed" => {}
+                _ => return Err(ApiError::InvalidTransition("cancelled task cannot be completed".to_string())),
+            }
+            Ok(())
         })
     }
 

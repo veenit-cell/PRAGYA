@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { page } from '$app/state';
-	import { workspaceUi } from '$lib/stores/workspace.svelte';
+	import { workspaceUi } from '#lib/stores/workspace.svelte.ts';
 
 	let { children } = $props();
 
@@ -23,7 +23,7 @@
 				<span class="brand-mark" aria-hidden="true">P</span>
 				<div>
 					<strong>PRAGYA CRM</strong>
-					<span class="subtitle">NOVA 2026 Admissions Workspace</span>
+					<span class="subtitle">Privacy-First Admissions Workspace</span>
 				</div>
 			</div>
 
@@ -40,6 +40,31 @@
 			</nav>
 
 			<div class="mode-controls">
+				<span
+					class={[
+						'badge',
+						workspaceUi.sessionStatus === 'authenticated'
+							? 'badge-ok'
+							: workspaceUi.sessionStatus === 'expired' ||
+								  workspaceUi.sessionStatus === 'revoked' ||
+								  workspaceUi.sessionStatus === 'denied'
+								? 'badge-err'
+								: ''
+					]}
+				>
+					{#if workspaceUi.sessionStatus === 'authenticated'}
+						Session Active{workspaceUi.sessionRole ? ` (${workspaceUi.sessionRole})` : ''}
+					{:else if workspaceUi.sessionStatus === 'expired'}
+						Session Expired
+					{:else if workspaceUi.sessionStatus === 'revoked'}
+						Device/Network Denied
+					{:else if workspaceUi.sessionStatus === 'denied'}
+						Access Denied
+					{:else}
+						Session Unverified
+					{/if}
+				</span>
+
 				<button
 					type="button"
 					class={['btn', workspaceUi.previewMode ? 'btn-primary' : 'btn-secondary']}
@@ -51,6 +76,18 @@
 			</div>
 		</div>
 	</header>
+
+	{#if !workspaceUi.previewMode && (workspaceUi.sessionStatus === 'expired' || workspaceUi.sessionStatus === 'revoked')}
+		<div class="session-banner" role="alert">
+			<strong>
+				{workspaceUi.sessionStatus === 'expired'
+					? 'Staff session expired:'
+					: 'Access restricted by device or network policy:'}
+			</strong>
+			{workspaceUi.sessionNotice ?? 'Re-authenticate on an enrolled office device.'}
+			<a href="/access" class="banner-link">Go to Access &amp; Sign-In</a>
+		</div>
+	{/if}
 
 	{#if workspaceUi.previewMode}
 		<div class="preview-banner" role="status">
@@ -154,6 +191,28 @@
 		background: var(--accent-soft);
 		color: var(--accent);
 		border-color: #bfdbfe;
+	}
+
+	.mode-controls {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		flex-wrap: wrap;
+	}
+
+	.session-banner {
+		background: var(--err-soft);
+		border-bottom: 1px solid #fecaca;
+		color: var(--err);
+		font-size: 0.84rem;
+		padding: 0.55rem 1.5rem;
+		text-align: center;
+	}
+
+	.banner-link {
+		margin-left: 0.5rem;
+		font-weight: 600;
+		color: inherit;
 	}
 
 	.preview-banner {

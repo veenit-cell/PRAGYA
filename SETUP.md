@@ -1,22 +1,24 @@
+<!-- PRAGYA APPROVED BASELINE P0-ARCH-1 P0-SEQ-1 -->
+> The project lead approved [P0-ARCH-1](PRAGYA_AUDIT_V2/audit/ARCHITECTURE_DECISIONS.md) and [P0-SEQ-1](PRAGYA_AUDIT_V2/audit/CANONICAL_BUILD_SEQUENCE.md), with ten recorded conditions. Those two files are the authoritative architecture and phase sequence. Conflicting phase, ownership or optional-scope statements below are historical and superseded. All twelve official EduCRM requirements remain mandatory.
+>
+> Phase 0 remains BLOCKED pending mandatory independent evidence. No later phase is approved. Final runtime verification requires fresh builds of current source. Optional AI follows independent dataset, privacy, database-integrity and reproducibility validation. Local-only channel demonstrations must be labeled simulations. Material architecture deviations require lead approval. See the [active task queue](PRAGYA_AUDIT_V2/audit/TASK_QUEUE.md).
+
 # Local Setup Instructions (Windows 11, D: Drive)
 
 ## 1. Prerequisites & Disk Space Check
-Verified on 2026-12-26:
-- `D:\` free space: **113.27 GB** (recommended for all toolchains, Docker images, and `.local/` data).
-- `C:\` free space: **1.38 GB** (avoid installing Rust toolchains, Docker VM disks, or npm/cargo caches on `C:\`).
+The 2026-12-26 planning check recorded 113.27 GB free on D: and 1.38 GB free on C:. Those figures are historical, not current capacity measurements. Keep toolchains, caches and test data on D: where feasible; check current free space before large builds.
 
 Before running local installs or builds in a PowerShell session, load the D-drive session script so `CARGO_HOME`, `RUSTUP_HOME`, `npm_config_cache`, `PIP_CACHE_DIR`, `PLAYWRIGHT_BROWSERS_PATH`, `TEMP`, and `TMP` all point to `D:\`:
 ```powershell
 . .\scripts\use-d-drive.ps1
 ```
-[`web/.npmrc`](file:///d:/PRAGYA/PRAGYA/web/.npmrc) also pins the npm cache for `web/` to `D:/PRAGYA/PRAGYA/.local/npm-cache` (update if the repository folder is moved).
+`web/.npmrc` pins the npm cache for this checkout to `D:/codex/PRAGYA/.local/npm-cache`; update that file if the checkout moves again.
 
-Current local tool status:
-- Installed: `git` (`2.53.0`), `node` (`v24.22.2`), `npm` (`11.19.1`), `python` (`3.15.2`).
-- Missing (require user approval before installing):
-  1. **Rust toolchain (`rustup` / `cargo` / `rustc`)** — install with `RUSTUP_HOME=D:\PRAGYA\PRAGYA\.local\rustup` and `CARGO_HOME=D:\PRAGYA\PRAGYA\.local\cargo` (set automatically by `. .\scripts\use-d-drive.ps1`).
-  2. **Docker Desktop** (for Compose stack: PostgreSQL 16, Caddy, API, Web, optional ML) — configure Docker Desktop disk image location on `D:\` before pulling images.
-  3. **Optional local PostgreSQL / SQLx CLI** (`cargo install sqlx-cli --no-default-features --features postgres`) if running `api/` directly on the host without Docker.
+Local verification status as of 2026-12-27 in `D:/codex/PRAGYA`:
+- Portable Rust 1.101 GNU toolchain and build cache live under `.local/` on D:. `cargo fmt` is not installed in that toolchain.
+- Docker Desktop 29.10.2 CLI is available to the local user, with its WSL data on D:. The Docker Desktop executable can remain on C: as approved by the user.
+- Portable PostgreSQL 16.16 binaries and the D-drive Rust/GNU toolchain are used for isolated synthetic tests. The isolated Phase 1 Compose demo has also run.
+- Node, npm, Python and Git are installed. See `docs/EVIDENCE.md` for commands and the current audit gate. Tool availability in a sandboxed shell may differ from the local user session.
 
 ## 2. Environment Configuration
 1. Copy `.env.example` to `.env`:
@@ -25,18 +27,25 @@ Current local tool status:
    ```
 2. Replace every `CHANGE_ME_*` value in `.env` with unique local development credentials (never commit `.env`).
 
-## 3. Running with Docker Compose (once Docker Desktop is installed on D:)
+## 3. Running with Docker Compose
+
+The base Compose file without local test overrides has not passed the current audit gate. The following is a setup procedure, not an approved-phase result; see `docs/EVIDENCE.md` for the isolated verified configuration.
 ```powershell
-# Start PostgreSQL, API, SvelteKit Web, and Caddy (bound to 127.0.0.1 only)
+# Start private PostgreSQL, run migrations, then start the API, Web and Caddy
+docker compose config --quiet
 docker compose up -d --build
 
-# Run SQLx migrations (from host with sqlx-cli or inside a one-off container)
-# Example with sqlx-cli when DATABASE_URL points to migrator user inside compose/local DB:
-sqlx migrate run --source ./migrations
+# Inspect migration completion
+docker compose logs migrate
 
-# Verify API health through Caddy (local self-signed cert) or directly inside container
-curl.exe -k https://localhost:8443/health
+# Verify the database-backed API health and readiness inside the container
+docker compose exec api wget -qO- http://127.0.0.1:8080/health
+docker compose exec api wget -qO- http://127.0.0.1:8080/ready
 ```
+
+Supply the four PostgreSQL role passwords, the matching connection URLs, and two different base64-encoded 32-byte vault keys in the ignored local environment file. URL-encode special characters in URL credentials and keep the role passwords themselves as their original values. The Compose migration job reads `MIGRATION_DATABASE_URL`, while the API receives the CRM and vault credentials. The current Docker bootstrap uses the migrator as the initial PostgreSQL administrator. Do not use that account for API traffic. The role bootstrap runs only on a fresh database directory. Keep existing database directories intact when testing a fresh setup. Custom CRM/Vault/Audit login names in `.env` are supported on fresh initialization. They must be distinct, at most 63 lowercase letters/digits/underscores, and cannot borrow another role's fixed name. The bootstrap creates fixed `pragya_crm`, `pragya_vault` and `pragya_audit` privilege roles and grants each configured login only its corresponding role. Existing database directories are not migrated by changing these names in `.env`; test name changes against a fresh isolated directory.
+
+With a local PostgreSQL instance and Rust available, run `cargo run --manifest-path api/Cargo.toml -- --migrate` from the repository root after setting `MIGRATIONS_DIR=migrations` and `MIGRATION_DATABASE_URL` in the current shell. A standalone API can report `/health` as OK without PostgreSQL. `/ready` requires a connection and the core tables and does not prove vault permissions or RLS behavior.
 To include the optional Python ML worker skeleton:
 ```powershell
 docker compose --profile ml up -d --build
@@ -46,7 +55,7 @@ To stop services:
 docker compose down
 ```
 
-## 4. Running Components Directly on Host (after installing Rust on D:)
+## 4. Running Components Directly on Host
 ### Rust/Axum API (`api/`)
 ```powershell
 cd api

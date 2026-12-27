@@ -1,5 +1,5 @@
 <script lang="ts">
-	import CounsellorView from '$lib/components/CounsellorView.svelte';
+	import CounsellorView from '#lib/components/CounsellorView.svelte';
 </script>
 
 <svelte:head>

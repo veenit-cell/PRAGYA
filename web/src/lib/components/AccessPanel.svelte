@@ -1,8 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { ApiClientError, fetchHealth, loginStaff } from '$lib/api/client';
-	import { workspaceUi } from '$lib/stores/workspace.svelte';
-	import type { HealthPayload } from '$lib/types';
+	import {
+		ApiClientError,
+		fetchHealth,
+		fetchReadiness,
+		loginStaff,
+		logoutStaff
+	} from '#lib/api/client.ts';
+	import StatusState from '#lib/components/StatusState.svelte';
+	import { workspaceUi } from '#lib/stores/workspace.svelte.ts';
+	import type { HealthPayload } from '#lib/types.ts';
 
 	let email = $state('');
 	let password = $state('');
@@ -12,17 +19,22 @@
 
 	let checkingHealth = $state(false);
 	let healthData = $state<HealthPayload | null>(null);
+	let readinessData = $state<HealthPayload | null>(null);
 
 	async function runHealthCheck() {
 		checkingHealth = true;
-		try {
-			const res = await fetchHealth();
-			healthData = res.data;
-		} catch {
+		const [healthRes, readyRes] = await Promise.allSettled([fetchHealth(), fetchReadiness()]);
+		if (healthRes.status === 'fulfilled') {
+			healthData = healthRes.value.data;
+		} else {
 			healthData = { status: 'unreachable', database: 'unknown', error: 'Proxy unreachable' };
-		} finally {
-			checkingHealth = false;
 		}
+		if (readyRes.status === 'fulfilled') {
+			readinessData = readyRes.value.data;
+		} else {
+			readinessData = { status: 'not_ready', database: 'unavailable', error: 'Readiness unreachable' };
+		}
+		checkingHealth = false;
 	}
 
 	async function handleLogin(e: SubmitEvent) {
@@ -35,11 +47,20 @@
 		}
 		loggingIn = true;
 		try {
-			await loginStaff(email.trim(), password);
+			const res = await loginStaff(email.trim(), password);
 			password = '';
-			loginMessage = 'Staff session established.';
+			const rawRole = typeof res.role === 'string' ? res.role : null;
+			const role =
+				rawRole === 'counsellor' || rawRole === 'team_lead' || rawRole === 'manager'
+					? rawRole
+					: null;
+			workspaceUi.setSessionAuthenticated(role, 'Authenticated on enrolled device & network.');
+			loginMessage = 'Staff session established via secure cookie.';
 		} catch (err) {
 			password = '';
+			if (err instanceof ApiClientError) {
+				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
+			}
 			loginError =
 				err instanceof ApiClientError && (err.status === 404 || err.status === 501)
 					? 'Staff authentication endpoint pending Phase 3 backend implementation.'
@@ -48,6 +69,30 @@
 						: 'Unable to reach /api/auth/login.';
 		} finally {
 			loggingIn = false;
+		}
+	}
+
+	async function handleLogout() {
+		loginMessage = null;
+		loginError = null;
+		try {
+			await logoutStaff();
+			workspaceUi.clearSession('unauthenticated', 'Signed out cleanly.');
+			loginMessage = 'Signed out cleanly on server.';
+		} catch (err) {
+			if (err instanceof ApiClientError) {
+				if (err.status === 401) {
+					workspaceUi.clearSession('unauthenticated', err.message);
+					loginError = `HTTP 401: ${err.message}`;
+				} else {
+					loginError =
+						err.status === 404 || err.status === 501
+							? 'Server sign-out endpoint pending Phase 3 contract/backend implementation (session state unchanged).'
+							: `Sign-out failed (HTTP ${err.status}): ${err.message}`;
+				}
+			} else {
+				loginError = 'Unable to reach /api/auth/logout; server session may remain active.';
+			}
 		}
 	}
 
@@ -71,7 +116,7 @@
 					id="staff-email"
 					type="email"
 					bind:value={email}
-					placeholder="counsellor.n1@nova-demo.example.org"
+					placeholder="counsellor.n1@demo.example.org"
 					disabled={loggingIn}
 				/>
 			</div>
@@ -85,17 +130,40 @@
 					disabled={loggingIn}
 				/>
 			</div>
-			<button type="submit" class="btn btn-primary" disabled={loggingIn}>
-				{loggingIn ? 'Signing in...' : 'Sign In'}
-			</button>
+			<div class="login-actions">
+				<button type="submit" class="btn btn-primary" disabled={loggingIn}>
+					{loggingIn ? 'Signing in...' : 'Sign In'}
+				</button>
+				{#if workspaceUi.sessionStatus === 'authenticated'}
+					<button type="button" class="btn btn-secondary" onclick={handleLogout}>
+						Sign Out
+					</button>
+				{/if}
+			</div>
 		</form>
 
+		{#if workspaceUi.sessionStatus === 'expired' || workspaceUi.sessionStatus === 'revoked'}
+			<div class="feedback">
+				<StatusState
+					kind="denied"
+					title={workspaceUi.sessionStatus === 'expired'
+						? 'Session Expired'
+						: 'Device or Network Denied'}
+					message={workspaceUi.sessionNotice ??
+						'Server rejected access. Verify enrolled device certificate and office network.'}
+				/>
+			</div>
+		{/if}
 		{#if loginMessage}
 			<p class="alert alert-ok feedback" role="status">{loginMessage}</p>
 		{/if}
 		{#if loginError}
 			<p class="alert alert-warn feedback" role="alert">{loginError}</p>
 		{/if}
+		<p class="muted safeguard-inline">
+			Sessions use server-issued HttpOnly cookies and CSRF headers. No secrets or raw contacts are
+			stored in browser storage.
+		</p>
 	</section>
 
 	<section class="card" aria-labelledby="health-heading">
@@ -112,20 +180,20 @@
 		{#if healthData}
 			<dl class="health-grid">
 				<div>
-					<dt>API Status</dt>
+					<dt>API Health</dt>
 					<dd>{healthData.status ?? 'unreachable'}</dd>
 				</div>
 				<div>
-					<dt>Database</dt>
+					<dt>Readiness (/ready)</dt>
+					<dd>{readinessData?.status ?? 'not_ready'} ({readinessData?.database ?? 'unknown'})</dd>
+				</div>
+				<div>
+					<dt>Database (/health)</dt>
 					<dd>{healthData.database ?? 'unknown'}</dd>
 				</div>
 				<div>
-					<dt>Service</dt>
-					<dd>{healthData.service ?? 'pragya-api'}</dd>
-				</div>
-				<div>
-					<dt>Version</dt>
-					<dd>{healthData.version ?? '—'}</dd>
+					<dt>Service &amp; Version</dt>
+					<dd>{healthData.service ?? 'pragya-api'} {healthData.version ?? '—'}</dd>
 				</div>
 			</dl>
 		{/if}
@@ -204,6 +272,17 @@
 
 	.feedback {
 		margin: 0.85rem 0 0;
+	}
+
+	.login-actions {
+		display: flex;
+		gap: 0.65rem;
+		flex-wrap: wrap;
+	}
+
+	.safeguard-inline {
+		margin: 0.85rem 0 0;
+		font-size: 0.78rem;
 	}
 
 	.head-row {

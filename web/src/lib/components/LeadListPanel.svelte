@@ -1,11 +1,12 @@
 <script lang="ts">
-	import StatusState from '$lib/components/StatusState.svelte';
+	import StatusState from '#lib/components/StatusState.svelte';
+	import { formatOwnerLabel } from '#lib/preview/synthetic.ts';
 	import {
 		MAX_CLIENT_PAGE_LIMIT,
 		PIPELINE_STAGES,
 		type LeadStage,
 		type MaskedLead
-	} from '$lib/types';
+	} from '#lib/types.ts';
 
 	let {
 		leads,
@@ -37,6 +38,19 @@
 		return PIPELINE_STAGES.find((s) => s.id === stage)?.label ?? stage;
 	}
 
+	let searchQuery = $state('');
+
+	let visibleLeads = $derived.by(() => {
+		const q = searchQuery.trim().toLowerCase();
+		if (!q) return leads;
+		return leads.filter(
+			(l) =>
+				l.display_name.toLowerCase().includes(q) ||
+				l.programme.toLowerCase().includes(q) ||
+				l.source.toLowerCase().includes(q)
+		);
+	});
+
 	let isDeniedError = $derived(
 		Boolean(errorMessage && (errorMessage.startsWith('HTTP 401:') || errorMessage.startsWith('HTTP 403:')))
 	);
@@ -54,6 +68,15 @@
 	</div>
 
 	<div class="filter-row">
+		<div class="field filter-field">
+			<label for="lead-search">Search loaded leads</label>
+			<input
+				id="lead-search"
+				type="search"
+				bind:value={searchQuery}
+				placeholder="Name, programme, or source"
+			/>
+		</div>
 		<div class="field filter-field">
 			<label for="stage-filter">Filter by stage</label>
 			<select
@@ -77,11 +100,11 @@
 			title={isDeniedError ? 'Access Restricted' : 'Unable to Load Leads'}
 			message={errorMessage}
 		/>
-	{:else if leads.length === 0}
-		<StatusState kind="empty" message="No leads match the current scope or filter." />
+	{:else if visibleLeads.length === 0}
+		<StatusState kind="empty" message="No leads match the current scope, search, or stage filter." />
 	{:else}
 		<ul class="lead-list" aria-label="Masked leads list">
-			{#each leads as lead (lead.id)}
+			{#each visibleLeads as lead (lead.id)}
 				<li>
 					<button
 						type="button"
@@ -94,7 +117,7 @@
 							<span class="badge badge-accent">{stageLabel(lead.stage)}</span>
 						</div>
 						<div class="lead-meta">
-							<span>{lead.programme}</span>
+							<span>{lead.programme} · {formatOwnerLabel(lead.owner_id)}</span>
 							<span class="mono">{lead.masked_phone ?? lead.masked_email ?? 'Masked'}</span>
 						</div>
 					</button>
@@ -152,7 +175,8 @@
 
 	.filter-row {
 		display: flex;
-		gap: 0.75rem;
+		flex-direction: column;
+		gap: 0.65rem;
 	}
 
 	.filter-field {

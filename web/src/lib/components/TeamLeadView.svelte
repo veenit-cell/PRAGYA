@@ -1,22 +1,22 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import {
 		ApiClientError,
 		assignLeadOwner,
 		fetchLeads,
 		updateLeadStage
-	} from '$lib/api/client';
-	import LeadListPanel from '$lib/components/LeadListPanel.svelte';
-	import MaskedContactCard from '$lib/components/MaskedContactCard.svelte';
-	import PipelineBoard from '$lib/components/PipelineBoard.svelte';
-	import { SYNTHETIC_STAFF, scopePreviewLeadsForRole } from '$lib/preview/synthetic';
-	import { workspaceUi } from '$lib/stores/workspace.svelte';
+	} from '#lib/api/client.ts';
+	import LeadListPanel from '#lib/components/LeadListPanel.svelte';
+	import MaskedContactCard from '#lib/components/MaskedContactCard.svelte';
+	import PipelineBoard from '#lib/components/PipelineBoard.svelte';
+	import { SYNTHETIC_STAFF, scopePreviewLeadsForRole } from '#lib/preview/synthetic.ts';
+	import { workspaceUi } from '#lib/stores/workspace.svelte.ts';
 	import {
 		DEFAULT_CLIENT_PAGE_LIMIT,
 		PIPELINE_STAGES,
 		type LeadStage,
 		type MaskedLead
-	} from '$lib/types';
+	} from '#lib/types.ts';
 
 	let leads = $state<MaskedLead[]>([]);
 	let totalInScope = $state(0);
@@ -46,7 +46,7 @@
 		assignFeedback = null;
 		assignError = null;
 		if (workspaceUi.previewMode) {
-			const all = scopePreviewLeadsForRole('team_lead').filter(
+			const all = scopePreviewLeadsForRole('team_lead', workspaceUi.previewCreatedLeads).filter(
 				(l) => !stageFilter || l.stage === stageFilter
 			);
 			totalInScope = all.length;
@@ -78,10 +78,12 @@
 				selectedLead = null;
 			}
 		} catch (err) {
-			listError =
-				err instanceof ApiClientError
-					? `HTTP ${err.status}: ${err.message}`
-					: 'Unable to load team queue from backend API.';
+			if (err instanceof ApiClientError) {
+				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
+				listError = `HTTP ${err.status}: ${err.message}`;
+			} else {
+				listError = 'Unable to load team queue from backend API.';
+			}
 			leads = [];
 			totalInScope = 0;
 			selectedLead = null;
@@ -154,11 +156,9 @@
 
 	$effect(() => {
 		workspaceUi.previewMode;
-		loadTeamLeads();
-	});
-
-	onMount(() => {
-		loadTeamLeads();
+		untrack(() => {
+			loadTeamLeads();
+		});
 	});
 </script>
 

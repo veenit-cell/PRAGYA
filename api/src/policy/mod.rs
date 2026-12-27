@@ -128,6 +128,14 @@ pub fn can_assign_lead(
     }
 }
 
+pub fn require_duplicate_reviewer(actor: &ActorContext) -> Result<(), ApiError> {
+    if actor.role == Role::Manager {
+        Ok(())
+    } else {
+        Err(ApiError::Forbidden("duplicate review requires manager access"))
+    }
+}
+
 impl FromRequestParts<AppState> for ActorContext {
     type Rejection = ApiError;
 

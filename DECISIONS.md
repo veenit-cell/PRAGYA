@@ -1,3 +1,8 @@
+<!-- PRAGYA APPROVED BASELINE P0-ARCH-1 P0-SEQ-1 -->
+> The project lead approved [P0-ARCH-1](PRAGYA_AUDIT_V2/audit/ARCHITECTURE_DECISIONS.md) and [P0-SEQ-1](PRAGYA_AUDIT_V2/audit/CANONICAL_BUILD_SEQUENCE.md), with ten recorded conditions. Those two files are the authoritative architecture and phase sequence. Conflicting phase, ownership or optional-scope statements below are historical and superseded. All twelve official EduCRM requirements remain mandatory.
+>
+> Phase 0 remains BLOCKED pending mandatory independent evidence. No later phase is approved. Final runtime verification requires fresh builds of current source. Optional AI follows independent dataset, privacy, database-integrity and reproducibility validation. Local-only channel demonstrations must be labeled simulations. Material architecture deviations require lead approval. See the [active task queue](PRAGYA_AUDIT_V2/audit/TASK_QUEUE.md).
+
 # Decision Log
 
 ## 2026-12-26 — Phase 1: Project Structure & Toolchain Audit
@@ -28,3 +33,28 @@
 - **Full Admissions Workspace UI (`web/`)**: Built desktop-first, accessible SvelteKit 3 + Svelte 5 UI across `/` (Counsellor workspace), `/team-lead` (Team Queue & Allocation), `/manager` (Aggregate Funnel, Device Approvals status, Audit Ledger, Advisory Risk Alerts), `/intake` (Restricted Public Intake), and `/access` (Staff Sign-In, `/api/health`, and in-session usability metrics).
 - **Privacy & Simulation Safeguards**: UI displays only masked contact identifiers (`masked_phone`, `masked_email`), bounds list pagination to `<= 50` (no bulk export control), forbids `localStorage`/`sessionStorage` contact persistence, explicitly badges `Simulated` vs `Local Sandbox` / `Native Local` / `Manual Form` channels, and isolates offline visual preview behind an explicit `"UI Preview"` toggle rather than fabricating live API/analytics results.
 - **API Proxy Boundary**: Added `web/src/routes/api/[...path]/+server.ts` to proxy `/api/*` requests server-side to `API_INTERNAL_URL` while forwarding cookies/CSRF/idempotency headers.
+
+## Phase 1 master build adoption
+
+- Keep the existing `api/`, `migrations/` and `web/` directories. Use `contracts/` for the versioned interface and masked fixtures. Follow the master plan's phase order while retaining the older notes as history.
+- Run SQLx migrations as a separate Compose job. Give the API runtime its CRM and vault connections. Keep the migration credential inside the migration job and keep PostgreSQL private. The existing development bootstrap role remains privileged and must stay out of the API runtime.
+- Preserve `/health` for existing clients and use `/ready` to require a configured database and core tables. Record the live test gate separately from the static contract check.
+- Mark routes by implementation readiness in OpenAPI. Antigravity can use the shared masked fixture for preview and will review the contract before integration. The proposed staff cookie and future operation shapes are subject to their phase handoffs.
+
+## Phase 2 seed and atomic intake
+- Keep the fixture writer separate from runtime. The explicit seed command uses `SEED_DATABASE_URL` and persistent vault keys.
+- Keep PostgreSQL lead, consent and contact writes atomic through a vault-owned function with explicit tenant checks. CRM retains direct denial on the contact table. Verify rollback on a disposable database without exposing actor headers in the running Phase 1 demo.
+
+
+## 2026-12-27 ? Phase 2 possible duplicate review
+
+- **Flag only the incoming lead:** A match on existing tenant-scoped sealed phone or email tokens marks the new lead for human review. Keep both leads; no automatic merge, deletion or contact disclosure. Public intake response shape stays masked.
+- **Tenant and role boundary:** The vault-owned matching function requires the current transaction tenant and has a fixed search path. CRM has execute permission but no direct vault table read. Only a same-tenant manager sees and clears the flag through the staff API. The existing development actor header mechanism is used only in isolated local tests until Phase 3.
+- **Deterministic concurrent decision:** Serialize same-tenant intake transactions with a transaction-scoped PostgreSQL advisory lock, so two simultaneous matching submissions do not both appear as first contacts. This does not add a uniqueness constraint because intake must preserve each submission.
+
+
+## 2026-12-27 ? Phase 2 follow-up task preparation and audit pause
+
+- Use the existing tenant-scoped tasks table. Authorized staff create a future-dated task on an accessible, assigned lead; the task belongs to the current lead owner. Completion uses the current lead scope, is repeatable after success, and rejects cancelled tasks.
+- Reassignment transfers open task ownership inside the lead update transaction. Completed tasks retain historical ownership. The staff routes remain denied by default outside explicit local development actor mode.
+- The independent Phase 0 audit at `D:/PRAGYA/PRAGYA/PRAGYA_AUDIT_V2/audit/` is BLOCKED. The follow-up slice was prepared before its queue was brought to this session; no further phase advancement or approval is claimed. Audit remediation is tracked in `BUILDER_RESPONSES.md`.

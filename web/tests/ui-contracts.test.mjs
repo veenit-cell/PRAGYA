@@ -72,3 +72,102 @@ test('design system includes reduced-motion rule and core state/table components
 	assert.ok(fs.existsSync(path.join(WEB_SRC, 'lib', 'components', 'StatusState.svelte')));
 	assert.ok(fs.existsSync(path.join(WEB_SRC, 'lib', 'components', 'DataTable.svelte')));
 });
+
+test('OpenAPI contract enums and masked fixture match frontend contract', () => {
+	const repoRoot = path.resolve(WEB_SRC, '..', '..');
+	const openapi = JSON.parse(
+		fs.readFileSync(path.join(repoRoot, 'contracts', 'openapi.json'), 'utf8')
+	);
+	const fixture = JSON.parse(
+		fs.readFileSync(path.join(repoRoot, 'contracts', 'fixtures', 'masked-lead-list.json'), 'utf8')
+	);
+	const typesText = fs.readFileSync(path.join(WEB_SRC, 'lib', 'types.ts'), 'utf8');
+
+	for (const ch of openapi.components.schemas.Channel.enum) {
+		assert.ok(typesText.includes(`id: '${ch}'`), `OpenAPI channel missing in UI types: ${ch}`);
+	}
+	for (const st of openapi.components.schemas.LeadStage.enum) {
+		assert.ok(typesText.includes(`id: '${st}'`), `OpenAPI stage missing in UI types: ${st}`);
+	}
+	assert.equal(fixture.limit, 20);
+	assert.equal(fixture.items.length, fixture.total_in_scope);
+	assert.ok(fixture.items[0].masked_phone.includes('******'));
+	assert.ok(fixture.items[0].masked_email.includes('***@example.'));
+});
+
+test('Phase 2 UI includes search, follow-up task form, and keyboard stage quick transitions', () => {
+	const listText = fs.readFileSync(
+		path.join(WEB_SRC, 'lib', 'components', 'LeadListPanel.svelte'),
+		'utf8'
+	);
+	const pipelineText = fs.readFileSync(
+		path.join(WEB_SRC, 'lib', 'components', 'PipelineBoard.svelte'),
+		'utf8'
+	);
+	const counsellorText = fs.readFileSync(
+		path.join(WEB_SRC, 'lib', 'components', 'CounsellorView.svelte'),
+		'utf8'
+	);
+
+	assert.ok(listText.includes('id="lead-search"'));
+	assert.ok(pipelineText.includes('Keyboard quick stage transitions'));
+	assert.ok(counsellorText.includes('id="followup-title"'));
+});
+
+test('Phase 3 UI implements session denial/expiry states, CSRF header support, and device status table', () => {
+	const clientText = fs.readFileSync(path.join(WEB_SRC, 'lib', 'api', 'client.ts'), 'utf8');
+	const layoutText = fs.readFileSync(path.join(WEB_SRC, 'routes', '+layout.svelte'), 'utf8');
+	const managerText = fs.readFileSync(
+		path.join(WEB_SRC, 'lib', 'components', 'ManagerView.svelte'),
+		'utf8'
+	);
+
+	assert.ok(clientText.includes('x-csrf-token'));
+	assert.ok(clientText.includes("credentials: 'same-origin'"));
+	assert.ok(layoutText.includes('Staff session expired:'));
+	assert.ok(managerText.includes('Enrolled office device status'));
+});
+
+test('Phase 4 UI provides 7-channel selector, consent availability, filters, retry, and walk-in controls', () => {
+	const composerText = fs.readFileSync(
+		path.join(WEB_SRC, 'lib', 'components', 'TimelineComposer.svelte'),
+		'utf8'
+	);
+
+	assert.ok(composerText.includes('role="radiogroup"'));
+	assert.ok(composerText.includes('id="timeline-channel-filter"'));
+	assert.ok(composerText.includes('id="timeline-direction-filter"'));
+	assert.ok(composerText.includes('id="timeline-sort"'));
+	assert.ok(composerText.includes('id="walkin-outcome"'));
+	assert.ok(composerText.includes('Retry Failed Dispatch (Idempotent)'));
+	assert.ok(composerText.includes('Simulated (No External Delivery)'));
+});
+
+test('Phase 5 UI implements explainable AI risk queue, disposition controls, and non-fabricated eval card', () => {
+	const riskText = fs.readFileSync(
+		path.join(WEB_SRC, 'lib', 'components', 'RiskReviewPanel.svelte'),
+		'utf8'
+	);
+
+	assert.ok(riskText.includes('Advisory Session Risk Review'));
+	assert.ok(riskText.includes('Observed Session Context'));
+	assert.ok(riskText.includes('Rules-Only Fallback'));
+	assert.ok(riskText.includes('Held-Out Evaluation Summary'));
+	assert.ok(riskText.includes('Synthetic Evaluation Only'));
+	assert.ok(riskText.includes('Escalate for Review'));
+});
+
+test('frontend source and UI docs contain no NOVA or IIMB references', () => {
+	const repoRoot = path.resolve(WEB_SRC, '..', '..');
+	const docsDir = path.join(repoRoot, 'docs');
+	const filesToCheck = [...collectFiles(WEB_SRC), ...collectFiles(docsDir)];
+
+	for (const file of filesToCheck) {
+		const text = fs.readFileSync(file, 'utf8');
+		assert.equal(
+			/\b(nova|iimb)\b/i.test(text),
+			false,
+			`Unexpected NOVA/IIMB reference found in ${file}`
+		);
+	}
+});

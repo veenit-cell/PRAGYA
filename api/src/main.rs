@@ -17,6 +17,24 @@ use pragya_api::{
 async fn main() {
     let _ = dotenvy::dotenv();
 
+    if env::args().nth(1).as_deref() == Some("--migrate") {
+        if migrate().await.is_err() {
+            eprintln!("Migration failed. Check the migration database URL, permissions, and migration files.");
+            std::process::exit(1);
+        }
+        println!("Database migrations applied");
+        return;
+    }
+
+    if env::args().nth(1).as_deref() == Some("--seed") {
+        if let Err(message) = seed().await {
+            eprintln!("Deterministic seed failed: {message}");
+            std::process::exit(1);
+        }
+        println!("Deterministic synthetic seed completed");
+        return;
+    }
+
     tracing_subscriber::registry()
         .with(
             EnvFilter::try_from_default_env()
@@ -41,9 +59,9 @@ async fn main() {
                 info!("Configured lazy PostgreSQL CRM connection pool");
                 Some(pool)
             }
-            Err(err) => {
-                warn!("Failed to configure PostgreSQL CRM pool: {err}");
-                None
+            Err(_) => {
+                eprintln!("Invalid DATABASE_URL");
+                std::process::exit(1);
             }
         },
         None => {
@@ -58,17 +76,9 @@ async fn main() {
         .filter(|v| !v.is_empty())
         .and_then(|url| PgPoolOptions::new().max_connections(5).connect_lazy(&url).ok());
 
-    if env::args().any(|a| a == "--seed") {
-        let Some(pool) = db.as_ref() else {
-            eprintln!("--seed requires DATABASE_URL to be configured");
-            std::process::exit(1);
-        };
-        if let Err(err) = seed_postgres(pool, &vault_crypto).await {
-            eprintln!("Deterministic seed failed: {err}");
-            std::process::exit(1);
-        }
-        info!("Deterministic synthetic seed completed");
-        return;
+    if db.is_some() && vault_db.is_none() {
+        eprintln!("A valid VAULT_DATABASE_URL is required with DATABASE_URL");
+        std::process::exit(1);
     }
 
     let crm: Arc<dyn CrmRepository> = match db.clone() {
@@ -95,6 +105,32 @@ async fn main() {
         .with_graceful_shutdown(shutdown_signal())
         .await
         .expect("serve PRAGYA API");
+}
+
+async fn seed() -> Result<(), String> {
+    let url = env::var("SEED_DATABASE_URL")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| "--seed requires SEED_DATABASE_URL".to_string())?;
+    let (aead_key, hmac_key) = AppConfig::persistent_vault_keys()?;
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&url)
+        .await
+        .map_err(|_| "could not connect with SEED_DATABASE_URL".to_string())?;
+    let vault = VaultCrypto::new(aead_key, hmac_key, 1);
+    seed_postgres(&pool, &vault)
+        .await
+        .map_err(|_| "check that migrations are applied and the seed role has write access".to_string())
+}
+
+async fn migrate() -> Result<(), Box<dyn std::error::Error>> {
+    let url = env::var("MIGRATION_DATABASE_URL")?;
+    let directory = env::var("MIGRATIONS_DIR").unwrap_or_else(|_| "../migrations".into());
+    let pool = PgPoolOptions::new().max_connections(2).connect(&url).await?;
+    let migrations = sqlx::migrate::Migrator::new(std::path::Path::new(&directory)).await?;
+    migrations.run(&pool).await?;
+    Ok(())
 }
 
 async fn shutdown_signal() {

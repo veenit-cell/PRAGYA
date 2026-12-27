@@ -156,6 +156,24 @@ pub struct MaskedLead {
     pub updated_at: DateTime<Utc>,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+pub struct CreateTaskRequest {
+    pub title: String,
+    pub due_at: DateTime<Utc>,
+}
+
+impl CreateTaskRequest {
+    pub fn validate(&self) -> Result<(), ApiError> {
+        if self.title.trim().is_empty() || self.title.trim().len() > 120 {
+            return Err(ApiError::Validation("task title must be 1..=120 characters".to_string()));
+        }
+        if self.due_at <= Utc::now() {
+            return Err(ApiError::Validation("task due_at must be in the future".to_string()));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct TaskSummary {
     pub id: Uuid,
@@ -168,6 +186,8 @@ pub struct TaskSummary {
 pub struct LeadDetailResponse {
     pub lead: MaskedLead,
     pub open_tasks: Vec<TaskSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duplicate_review_pending: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize)]

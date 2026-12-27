@@ -39,3 +39,33 @@ pub async fn health_check(State(state): State<AppState>) -> (StatusCode, Json<He
         }),
     )
 }
+
+/// Database readiness requires a configured database and the Phase 1 schema.
+pub async fn readiness_check(State(state): State<AppState>) -> (StatusCode, Json<HealthResponse>) {
+    let database = match &state.db {
+        None => "not_configured",
+        Some(pool) => match sqlx::query_scalar::<_, bool>(
+            "SELECT to_regclass('public.leads') IS NOT NULL
+                AND to_regclass('public.student_pii') IS NOT NULL
+                AND to_regclass('public.audit_events') IS NOT NULL",
+        )
+        .fetch_one(pool)
+        .await
+        {
+            Ok(true) => "connected",
+            Ok(false) => "schema_missing",
+            Err(_) => "unavailable",
+        },
+    };
+    let ready = database == "connected";
+    (
+        if ready { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE },
+        Json(HealthResponse {
+            status: if ready { "ready" } else { "not_ready" },
+            service: "pragya-api",
+            version: env!("CARGO_PKG_VERSION"),
+            database,
+            timestamp_utc: Utc::now(),
+        }),
+    )
+}

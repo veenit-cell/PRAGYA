@@ -1,5 +1,5 @@
 <script lang="ts">
-	import ManagerView from '$lib/components/ManagerView.svelte';
+	import ManagerView from '#lib/components/ManagerView.svelte';
 </script>
 
 <svelte:head>

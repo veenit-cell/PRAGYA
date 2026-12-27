@@ -4,8 +4,8 @@ use uuid::Uuid;
 
 use crate::{
     crm::models::{
-        AssignLeadRequest, IntakeRequest, LeadDetailResponse, LeadStage, LeadsListResponse,
-        LeadsQuery, MaskedLead, UpdateStageRequest,
+        AssignLeadRequest, CreateTaskRequest, IntakeRequest, LeadDetailResponse, LeadStage,
+        LeadsListResponse, LeadsQuery, MaskedLead, TaskSummary, UpdateStageRequest,
     },
     error::ApiError,
     policy::ActorContext,
@@ -29,6 +29,26 @@ pub trait CrmRepository: Send + Sync {
         actor: &'a ActorContext,
         lead_id: Uuid,
     ) -> BoxFuture<'a, Result<LeadDetailResponse, ApiError>>;
+
+    fn clear_duplicate_review<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        lead_id: Uuid,
+    ) -> BoxFuture<'a, Result<(), ApiError>>;
+
+    fn create_task<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        lead_id: Uuid,
+        req: CreateTaskRequest,
+    ) -> BoxFuture<'a, Result<TaskSummary, ApiError>>;
+
+    fn complete_task<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        lead_id: Uuid,
+        task_id: Uuid,
+    ) -> BoxFuture<'a, Result<(), ApiError>>;
 
     fn update_stage<'a>(
         &'a self,

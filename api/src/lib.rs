@@ -31,11 +31,18 @@ pub struct AppState {
 pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(routes::health::health_check))
+        .route("/ready", get(routes::health::readiness_check))
         .route("/intake", post(routes::leads::create_intake))
         .route("/leads", get(routes::leads::list_leads))
         .route("/leads/{id}", get(routes::leads::get_lead))
         .route("/leads/{id}/stage", patch(routes::leads::update_lead_stage))
         .route("/leads/{id}/assign", post(routes::leads::assign_lead))
+        .route("/leads/{id}/tasks", post(routes::leads::create_task))
+        .route("/leads/{id}/tasks/{task_id}/complete", post(routes::leads::complete_task))
+        .route(
+            "/leads/{id}/duplicate-review",
+            post(routes::leads::clear_duplicate_review),
+        )
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
@@ -98,6 +105,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn readiness_requires_a_database() {
+        let response = build_router(test_state(false))
+            .oneshot(Request::builder().uri("/ready").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let (status, body) = json_body(response).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["status"], "not_ready");
+        assert_eq!(body["database"], "not_configured");
+    }
+
+    #[tokio::test]
     async fn staff_routes_deny_by_default_without_auth_context() {
         let app = build_router(test_state(false));
         let resp = app
@@ -153,6 +172,41 @@ mod tests {
         let serialized = body.to_string();
         assert!(!serialized.contains("00987"));
         assert!(!serialized.contains("naina.test@example.edu"));
+    }
+
+    #[tokio::test]
+    async fn follow_up_tasks_follow_lead_scope_and_completion() {
+        use crate::crm::models::{CreateTaskRequest, IntakeRequest};
+        use crate::policy::{ActorContext, Role};
+        use chrono::{Duration, Utc};
+
+        let state = test_state(true);
+        let lead = state.crm.intake_lead(IntakeRequest {
+            tenant_slug: None,
+            display_name: "Synthetic Follow Up".to_string(),
+            programme: "Sample".to_string(),
+            source: "test".to_string(),
+            phone: None,
+            email: Some("followup.synthetic@example.org".to_string()),
+            team_id: None,
+            consent_channels: vec![],
+        }).await.unwrap();
+        let manager = ActorContext {
+            tenant_id: TENANT_ID, user_id: MANAGER_ID, team_id: None, role: Role::Manager,
+        };
+        let task = state.crm.create_task(&manager, lead.id, CreateTaskRequest {
+            title: " Call back ".to_string(),
+            due_at: Utc::now() + Duration::days(1),
+        }).await.unwrap();
+        assert_eq!(task.title, "Call back");
+        assert_eq!(state.crm.get_lead(&manager, lead.id).await.unwrap().open_tasks.len(), 1);
+        let outsider = ActorContext {
+            tenant_id: uuid::Uuid::new_v4(), ..manager.clone()
+        };
+        assert!(matches!(state.crm.complete_task(&outsider, lead.id, task.id).await, Err(crate::error::ApiError::NotFound)));
+        state.crm.complete_task(&manager, lead.id, task.id).await.unwrap();
+        state.crm.complete_task(&manager, lead.id, task.id).await.unwrap();
+        assert!(state.crm.get_lead(&manager, lead.id).await.unwrap().open_tasks.is_empty());
     }
 
     #[tokio::test]

@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use crate::{
     crm::models::{
-        AssignLeadRequest, IntakeRequest, LeadDetailResponse, LeadsListResponse, LeadsQuery,
-        MaskedLead, UpdateStageRequest,
+        AssignLeadRequest, CreateTaskRequest, IntakeRequest, LeadDetailResponse,
+        LeadsListResponse, LeadsQuery, MaskedLead, TaskSummary, UpdateStageRequest,
     },
     error::ApiError,
     policy::ActorContext,
@@ -64,4 +64,35 @@ pub async fn assign_lead(
 ) -> Result<Json<MaskedLead>, ApiError> {
     let updated = state.crm.assign_lead(&actor, id, req).await?;
     Ok(Json(updated))
+}
+
+/// Managers can clear a possible duplicate flag after reviewing the lead.
+pub async fn clear_duplicate_review(
+    State(state): State<AppState>,
+    actor: ActorContext,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    state.crm.clear_duplicate_review(&actor, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Creates a due-dated follow-up for an accessible, assigned lead.
+pub async fn create_task(
+    State(state): State<AppState>,
+    actor: ActorContext,
+    Path(id): Path<Uuid>,
+    Json(req): Json<CreateTaskRequest>,
+) -> Result<(StatusCode, Json<TaskSummary>), ApiError> {
+    let task = state.crm.create_task(&actor, id, req).await?;
+    Ok((StatusCode::CREATED, Json(task)))
+}
+
+/// Completes a follow-up within the actor's current lead scope.
+pub async fn complete_task(
+    State(state): State<AppState>,
+    actor: ActorContext,
+    Path((id, task_id)): Path<(Uuid, Uuid)>,
+) -> Result<StatusCode, ApiError> {
+    state.crm.complete_task(&actor, id, task_id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
