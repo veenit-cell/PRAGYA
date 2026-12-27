@@ -202,7 +202,7 @@
 		} catch (err) {
 			interactions = [];
 			if (err instanceof ApiClientError && (err.status === 404 || err.status === 501)) {
-				timelineError = 'Timeline endpoint pending Phase 4 backend implementation.';
+				timelineError = 'Timeline endpoint is unavailable on this deployment.';
 			} else if (err instanceof ApiClientError) {
 				timelineError = `HTTP ${err.status}: ${err.message}`;
 			} else {
@@ -288,7 +288,9 @@
 			});
 			interactions = [created, ...interactions];
 			lastFailedAction = null;
-			actionFeedback = `Dispatched ${channel} event (${created.status}).`;
+			actionFeedback = created.status === 'queued'
+				? `Queued simulated ${channel} event; no external delivery.`
+				: `Recorded ${channel} event (${created.status}).`;
 			workspaceUi.recordFollowUp(Date.now() - taskStartMs, false);
 		} catch (err) {
 			workspaceUi.recordFollowUp(Date.now() - taskStartMs, true);
@@ -297,8 +299,8 @@
 				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
 			}
 			timelineError =
-				err instanceof ApiClientError && (err.status === 404 || err.status === 501)
-					? 'Channel dispatch pending Phase 4 backend implementation.'
+					err instanceof ApiClientError && (err.status === 404 || err.status === 501)
+					? 'Channel action endpoint is unavailable on this deployment.'
 					: err instanceof ApiClientError
 						? `HTTP ${err.status}: ${err.message}`
 						: 'Channel dispatch failed.';

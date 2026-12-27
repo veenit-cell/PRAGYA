@@ -8,6 +8,8 @@ import {
 	clearDuplicateReview,
 	completeLeadTask,
 	createLeadTask,
+	dispatchChannelAction,
+	fetchLeadTimeline,
 	fetchLeads,
 	loginStaff,
 	logoutStaff,
@@ -37,6 +39,32 @@ import {
 import { resolveAuditLedgerDisplay } from '../src/lib/utils/auditState.ts';
 import { validateApiProxyPath } from '../src/lib/utils/proxy.ts';
 import { eligibleTeamCounsellors } from '../src/lib/utils/teamScope.ts';
+
+test('timeline client maps current backend entries to the published UI interaction shape', async () => {
+	const originalFetch = globalThis.fetch;
+	const leadId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+	const backendEntry = {
+		id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+		channel: 'whatsapp', direction: 'outbound', status: 'queued',
+		simulated: true, summary: 'Synthetic follow-up queued', created_at: '2026-12-28T12:00:00Z'
+	};
+	globalThis.fetch = async () => new Response(JSON.stringify({ items: [backendEntry] }), { status: 200 });
+	try {
+		const timeline = await fetchLeadTimeline(leadId);
+		assert.deepEqual(timeline.items[0], {
+			id: backendEntry.id, lead_id: leadId, channel: 'whatsapp', direction: 'outbound',
+			status: 'queued', is_simulated: true, redacted_summary: backendEntry.summary,
+			provider_ref: null, created_at: backendEntry.created_at
+		});
+		globalThis.fetch = async () => new Response(JSON.stringify(backendEntry), { status: 202 });
+		const action = await dispatchChannelAction(leadId, {
+			channel: 'whatsapp', summary: 'Synthetic follow-up queued', idempotency_key: 'unit-test-key'
+		});
+		assert.deepEqual(action, timeline.items[0]);
+	} finally {
+		globalThis.fetch = originalFetch;
+	}
+});
 
 test('maskPhonePreview and maskEmailPreview obscure raw identifiers', () => {
 	assert.equal(maskPhonePreview('+91-00000-00188'), '******0188');

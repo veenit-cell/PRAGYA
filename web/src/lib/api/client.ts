@@ -211,9 +211,35 @@ export async function clearDuplicateReview(leadId: string): Promise<void> {
 }
 
 export async function fetchLeadTimeline(leadId: string): Promise<{ items: TimelineInteraction[] }> {
-	return requestJson<{ items: TimelineInteraction[] }>(
+	const response = await requestJson<{ items: WireTimelineInteraction[] }>(
 		`/api/leads/${encodeURIComponent(leadId)}/timeline`
 	);
+	return { items: response.items.map((item) => normalizeTimelineInteraction(item, leadId)) };
+}
+
+type WireTimelineInteraction = TimelineInteraction | {
+	id: string;
+	channel: Channel;
+	direction: TimelineInteraction['direction'];
+	status: TimelineInteraction['status'];
+	simulated: boolean;
+	summary: string;
+	created_at: string;
+};
+
+function normalizeTimelineInteraction(item: WireTimelineInteraction, leadId: string): TimelineInteraction {
+	if ('is_simulated' in item) return item;
+	return {
+		id: item.id,
+		lead_id: leadId,
+		channel: item.channel,
+		direction: item.direction,
+		status: item.status,
+		is_simulated: item.simulated,
+		redacted_summary: item.summary,
+		provider_ref: null,
+		created_at: item.created_at
+	};
 }
 
 export async function dispatchChannelAction(
@@ -224,10 +250,11 @@ export async function dispatchChannelAction(
 		idempotency_key: string;
 	}
 ): Promise<TimelineInteraction> {
-	return requestJson<TimelineInteraction>(`/api/leads/${encodeURIComponent(leadId)}/actions`, {
+	const item = await requestJson<WireTimelineInteraction>(`/api/leads/${encodeURIComponent(leadId)}/actions`, {
 		method: 'POST',
 		body: JSON.stringify(payload)
 	});
+	return normalizeTimelineInteraction(item, leadId);
 }
 
 export async function fetchManagerAudit(limit = 20): Promise<{ items: AuditEvent[] }> {

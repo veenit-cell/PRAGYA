@@ -57,6 +57,11 @@
 - Keep PostgreSQL lead, consent and contact writes atomic through a vault-owned function with explicit tenant checks. CRM retains direct denial on the contact table. Verify rollback on a disposable database without exposing actor headers in the running Phase 1 demo.
 
 
+## 2026-12-28 — Timeline wire compatibility
+
+- Normalize the current backend timeline/action entry shape (`simulated`, `summary`) at the API client boundary to the existing UI interaction shape (`is_simulated`, `redacted_summary`). Also accept the published OpenAPI shape so either server revision renders correctly. The backend contract mismatch is recorded in the shared frontend integration queue for Codex 1 to reconcile.
+- Show queued channel actions as simulated events with no external delivery. Keep server consent enforcement authoritative because live lead detail does not expose per-channel consent to the browser.
+
 ## 2026-12-27 ? Phase 2 possible duplicate review
 
 - **Flag only the incoming lead:** A match on existing tenant-scoped sealed phone or email tokens marks the new lead for human review. Keep both leads; no automatic merge, deletion or contact disclosure. Public intake response shape stays masked.
