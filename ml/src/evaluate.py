@@ -130,6 +130,13 @@ def evaluate(seed: int = 2026, artifact_dir: Path | None = None) -> dict:
     }
     if artifact_dir is not None:
         artifact_dir.mkdir(parents=True, exist_ok=True)
-        joblib.dump({"pipeline": model, "threshold": threshold, "selection": report["selection"], "features": FEATURES}, artifact_dir / "session_model.joblib")
+        joblib.dump({
+            "pipeline": model,
+            "threshold": threshold,
+            "selection": report["selection"],
+            "features": FEATURES,
+            "model_version": MODEL_VERSION,
+            "normal_reference": train,
+        }, artifact_dir / "session_model.joblib")
         (artifact_dir / "evaluation.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return report

@@ -1,23 +1,28 @@
-# Three-Minute Demo Script & Q&A Prep (`PRAGYA CRM`)
+# PRAGYA three-minute demonstration script
 
-Aligned with [`CANONICAL_BUILD_SEQUENCE.md`](../../PRAGYA_AUDIT_V2/audit/CANONICAL_BUILD_SEQUENCE.md) (`P0-SEQ-1`, canonical Phase 8 Delivery) and [`ARCHITECTURE_DECISIONS.md`](../../PRAGYA_AUDIT_V2/audit/ARCHITECTURE_DECISIONS.md) (`P0-ARCH-1`).  
-**Rule**: Demonstrate **only** independently verified working features and measured evidence from the current source build (`Phase 0` currently `BLOCKED`; Phases 1–8 `NOT REVIEWED`); state local-only simulation boundaries (`AD-12`), optional Phase 6 AI status (`AD-14`), and open gaps explicitly. Do not claim external carrier delivery or production compliance.
+**Recording state:** Script prepared; no video has been recorded. Record only after the integrated API is healthy and the live workflow has passed. Use synthetic data, record locally for owner review, and do not publish without the owner's action. Independent audit status is PENDING.
 
-## Timed Walkthrough (3:00)
+## Timed walkthrough
 
-| Window | Route / Screen | Talking Points & Actions |
+| Time | Screen | Demonstration |
 |---|---|---|
-| **0:00 – 0:20** | Context / Title | Explain admissions PII leakage (counsellors copying phone/email off laptops) and fragmented 7-channel outreach across calls, WhatsApp, SMS, email, web chat, video, and walk-ins. |
-| **0:20 – 0:55** | `/intake` -> `/` (`Counsellor`) | Capture a synthetic enquiry (`@example.edu`, `+91-00000-001xx`), show raw inputs clear immediately, show auto-allocation and masked confirmation (`******01xx`), then advance pipeline stage on `/` via keyboard quick-transition. |
-| **0:55 – 1:30** | `/` (`TimelineComposer`) | Open `Masked Contact Card` (no raw identifiers, no export button). Send/log interactions in the 7-channel composer (including Walk-in Desk) and filter the chronological timeline, explicitly noting `Simulated` vs `Local Sandbox` / `Native Local` / `Manual Form` badges. |
-| **1:30 – 2:05** | `/access` & `/manager` | Show deny-by-default `401`/`403` access boundary when unauthenticated or on an unregistered/revoked device or wrong network, then show Manager's `Enrolled Device Approvals` and `Record-Level Audit Ledger`. |
-| **2:05 – 2:30** | `/manager` (`RiskReviewPanel`) | Show `Advisory Session Risk Review` queue, observed feature deviations (`record_view_count`, `denied_export_attempts`, etc.), human disposition (`Acknowledge` / `Mark Benign` / `Escalate`), and held-out synthetic evaluation summary (only actual measured metrics). |
-| **2:30 – 3:00** | Cost & Limitations | Present monthly INR per-counsellor cost formula `(F + O + U)/N + L` across 10/25/50/100 seats, and state limitations honestly: simulated carriers, screenshots/manual transcription not eliminated by software alone, and production KMS/anchoring as next milestones. |
+| 0:00–0:20 | Intro | Explain the admissions workflow problem: contact data is copied across fragmented tools. PRAGYA keeps staff views masked and puts communication history with the lead. |
+| 0:20–0:55 | `/intake`, then counsellor dashboard | Submit a synthetic enquiry. Show input clearing, masked receipt, allocation and a pipeline stage update, only if these are passing against the live API at recording time. |
+| 0:55–1:30 | Lead timeline | Show one lead's seven channel choices, timeline filters and status labels. State clearly that call, WhatsApp and SMS are simulated; no provider delivery occurs. Web chat is local, walk-in is a manual entry, and email/video remain sandbox workflows. |
+| 1:30–2:05 | `/access`, then `/manager` | Show verified staff session and manager audit view. Demonstrate denial for an unregistered device or wrong network only if that specific live test passed. Never imply the browser enforces the boundary. |
+| 2:05–2:30 | Manager risk panel | Current live telemetry consumer and risk-event producer are not integrated. If still absent, show the synthetic evaluation report only and explicitly call it offline synthetic evidence. Include the selected rules fallback's held-out recall of 0.40 and its limitation; do not present fixture alerts as operational. |
+| 2:30–3:00 | Cost and limitations | Present the estimate in [`COST_ANALYSIS.md`](../../COST_ANALYSIS.md), its Vercel/Neon assumptions, and limitations: channel simulation, live AI producer gap if unresolved, screenshot/manual transcription risk, and pending independent verification. |
 
-## Anticipated Judging Q&A
-- **Q: Can a counsellor still photograph the screen or memorize a masked suffix?**  
-  A: The UI never renders the full phone or email (`+91-******0101`, `a***@example.edu`), so staff cannot copy reusable contact identifiers. Screenshots/manual transcription of display names cannot be eliminated by software alone and are disclosed as a residual limitation in `SECURITY.md`.
-- **Q: Are all seven channels live carrier integrations today?**  
-  A: No. Call, WhatsApp, and SMS are simulated; Email and Video use local sandboxes; Web Chat is native local; Walk-in is a manual campus form. Every channel is explicitly badged in the UI so simulated events are never misrepresented as live delivery.
-- **Q: Does the AI automatically punish staff or score students?**  
-  A: No. There is zero student scoring and zero automated disciplinary action. The Isolation Forest flags unusual session behavior for human manager review only.
+## Q&A
+
+- **Can staff copy full student contacts?** Staff UI/API surfaces masked contacts. Screenshots and manual transcription remain possible; masking is not a complete exfiltration defense.
+- **Are all channels live?** No. Channel badges distinguish simulated, local, sandbox and manual workflows. No carrier delivery claim is made.
+- **Does AI score students or punish staff?** No. The optional model evaluates synthetic staff-session anomaly scenarios; it does not score students or make disciplinary/access decisions. Live telemetry integration must be described as pending until verified.
+- **What is independently accepted?** State exactly what the current release tested. Independent audit remains pending until the auditor records a result.
+
+## Before recording
+
+1. Verify API `/health` and `/ready` are HTTP 200.
+2. Verify the synthetic demo account on the configured approved device/network.
+3. Run real database-backed browser flows and save the release commit and test report.
+4. Remove any workflow from the walkthrough that did not pass. Keep the recording local for owner review.

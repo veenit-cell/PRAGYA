@@ -78,6 +78,12 @@ Repeat relevant checks before and after each phase change. Current verdict: **BL
 
 ## 2026-12-28 — Codex 2 frontend and advisory ML execution
 
+- [x] Prepare isolated anomaly inference/risk publication contract in `ml/src/live_producer.py`: validates exact feature set and ranges, scores a completed session window with the pinned selected artifact, emits tenant/session-bound advisory event, hashes a stable dedupe key, and requires one atomic backend sink operation for risk insert plus audit append. This is an interface only; no live DB or telemetry consumer is claimed.
+- [x] Add isolated producer boundary tests in `ml/tests/test_live_producer.py`: malformed feature rejection and tenant/session/advisory/dedupe checks with in-memory sink. Full ML suite had 5 tests with 1 skipped because first candidate row was not flagged; targeted rerun after deterministic flagged-row fix passed 2/2. Commands and environment are in `AI_RISK_PRODUCER_HANDOFF.md`.
+- [x] Correct `docs/ui/DEMO_SCRIPT.md` to mark video unrecorded, gate live steps on verified health/tests, and describe AI as synthetic offline evidence while no producer exists.
+- [ ] Integrate the producer after Codex 1 confirms owned API adapter paths, read-only session feature query, exact dedupe schema, audit-role transaction and manager response contract. No auth or migration files edited.
+- [ ] Record the 3-minute video only after live production-like flows pass; no video artifact exists yet.
+
 - [x] Create isolated `feat/frontend-ai-completion` worktree from deployment baseline `d8a1d7e`; copy and preserve three uncommitted frontend auth/proxy edits from the shared checkout.
 - [x] Confirm frontend baseline: Svelte check 0 errors/warnings, Node unit suite 24 pass, production build pass, browser desktop/mobile suite 12 pass before later additions.
 - [x] Correct live partial-funnel labeling, risk error state, follow-up date validation, and trusted proxy client-IP source. Keep preview fixtures clearly separate from live API calls.

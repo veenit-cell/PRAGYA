@@ -1,6 +1,6 @@
 # Synthetic staff-session advisory evaluation — 2026-12-28
 
-This is a local experiment on project-generated staff-session telemetry. It contains no real staff or student records, no contacts, and no student lead score. It has no live API or manager-alert publishing path. Generated labels describe four synthetic anomaly scenarios and cannot establish real-world detection performance.
+This is a local experiment on project-generated staff-session telemetry. It contains no real staff or student records, no contacts, and no student lead score. The current live producer work is an isolated inference/write-interface module with an in-memory contract test; it has no database adapter, live telemetry consumer, or manager-alert publishing path. Generated labels describe four synthetic anomaly scenarios and cannot establish real-world detection performance.
 
 ## Reproduction
 
