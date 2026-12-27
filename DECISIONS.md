@@ -70,3 +70,8 @@
 
 - Use a separate `pragya_demo` database and disposable project-scoped volume for the small, repeatable demo fixture. Gate its CLI command with `PRAGYA_DATASET_PURPOSE=demo`; reject development and scale seed commands in that database.
 - Preserve the existing small development seed, previously verified stress generator, PostgreSQL schema and agreed OpenAPI contract. Demo isolation is a CLI/database boundary and adds no dependency or public API surface.
+
+## 2026-12-27 — Strict demo-fixture verification & regex remediation (P1-010, P1-011)
+
+- Replace count-only demo inspection with `validate_demo_snapshot` / `verify_demo_database_before_seed` in `api/src/crm/seed.rs`. `--seed-demo` now permits only an empty database or an exact match across tenant, teams, users, 12 leads, sealed `student_pii` (including masked and decrypted synthetic contact verification), consent, tasks, and zero runtime/audit rows. Any tampered or foreign populated DB aborts before writes.
+- Fix double-escaped raw regex in `scripts/test/phase1-demo-smoke.py` and keep the `dc47cc7` 1,000/10,000 scale dataset untouched per audit gate.

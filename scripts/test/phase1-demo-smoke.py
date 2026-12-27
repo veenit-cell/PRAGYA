@@ -11,6 +11,14 @@ import uuid
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 LOCAL = ROOT / ".local"
+CONTACT_LEAK_RE = re.compile(r"[a-z0-9._]+@example\.(?:org|edu)|\+91-00000-[0-9]{5}", re.I)
+
+def verify_contact_leak_regex():
+    assert CONTACT_LEAK_RE.search("Leaked contact: person@example.org")
+    assert CONTACT_LEAK_RE.search("Leaked edu contact: applicant.01@example.edu")
+    assert CONTACT_LEAK_RE.search("Leaked synthetic phone: +91-00000-00123")
+    assert not CONTACT_LEAK_RE.search("Deterministic synthetic seed completed")
+    assert not CONTACT_LEAK_RE.search("Masked contact p***@example.org +91-******0123")
 
 def call(args, check=True):
     result = subprocess.run(args, cwd=ROOT, text=True, capture_output=True, check=False)
@@ -91,8 +99,7 @@ def fresh_run(docker, image, project, directory):
             result = call(base + ["run", "--rm", "--no-deps", "--env-from-file",
                                   str(directory / "demo.env"), "api", "pragya-api", "--seed-demo"])
             assert result.stdout.strip() == "Deterministic synthetic seed completed"
-            assert not re.search(r"[a-z0-9._]+@example\\.(?:org|edu)|\\+91-00000-[0-9]{5}",
-                                 result.stdout + result.stderr, re.I)
+            assert not CONTACT_LEAK_RE.search(result.stdout + result.stderr)
             outputs.append(result.stdout)
         assert outputs[0] == outputs[1]
         for env_file, operation, expected in (
@@ -125,18 +132,43 @@ SELECT encode(digest(string_agg(id::text||'|'||display_name||'|'||stage||'|'||ow
        E'\\n' ORDER BY id),'sha256'),'hex') FROM leads;
 """)
         assert len(digest) == 64
+        # Tamper a single sentinel lead in the 12-lead demo database and assert --seed-demo rejects it without mutation.
+        query(docker, container, """
+UPDATE leads SET display_name = 'Tampered Synthetic Sentinel'
+WHERE id = '20260003-0000-0000-0000-000000000001';
+""")
+        tampered_reject = call(
+            base + ["run", "--rm", "--no-deps", "--env-from-file",
+                    str(directory / "demo.env"), "api", "pragya-api", "--seed-demo"],
+            check=False,
+        )
+        assert tampered_reject.returncode != 0
+        assert "unmodified 12-lead synthetic demo fixture" in tampered_reject.stderr
+        assert query(
+            docker,
+            container,
+            "SELECT display_name FROM leads WHERE id = '20260003-0000-0000-0000-000000000001';",
+        ) == "Tampered Synthetic Sentinel"
         result = {"project": project, "counts": counts, "invalid_rows": int(invalid),
-                  "logical_leads_sha256": digest, "separation_rejections": 3}
+                  "logical_leads_sha256": digest, "separation_rejections": 3,
+                  "tampered_sentinel_rejected": True}
         (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         return result
     finally:
         call(base + ["down"], check=False)  # Own containers only; keep own volume for audit.
 
 def main():
+    verify_contact_leak_regex()
     parser = argparse.ArgumentParser()
-    parser.add_argument("--docker", required=True)
-    parser.add_argument("--image", required=True)
+    parser.add_argument("--docker", default="docker")
+    parser.add_argument("--image", required=False)
+    parser.add_argument("--test-regex", action="store_true")
     args = parser.parse_args()
+    if args.test_regex:
+        print(json.dumps({"result": "PASS", "regex_self_test": True}))
+        return
+    if not args.image:
+        raise SystemExit("--image is required unless --test-regex is specified")
     image_id = call([args.docker, "image", "inspect", args.image, "--format", "{{.Id}}"]).stdout.strip()
     token = uuid.uuid4().hex[:8]
     first = fresh_run(args.docker, args.image, f"pragya-demo-{token}-a",

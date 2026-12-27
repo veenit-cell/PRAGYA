@@ -67,3 +67,11 @@ Repeat relevant checks before and after each phase change. Current verdict: **BL
 - [x] Keep the development `--seed` fixture and 1,000/10,000 stress fixture distinct from explicit `--seed-demo`.
 - [x] Require the demo purpose flag and `pragya_demo` database name; reject development and stress seed commands there.
 - [x] Run two-fresh-database demo checks; submit the isolated follow-up commit for independent review.
+
+## 2026-12-27 — Phase 1 remediation pickup (P1-009, P1-010, P1-011)
+
+- [x] Assume temporary backend ownership from Codex 1 and preserve `dc47cc7` approved scale dataset untouched.
+- [x] Resolve P1-010 (`api/src/crm/seed.rs`, `api/src/main.rs`): verify full 12-lead fixture snapshot (including tenant, teams, users, leads, masked/unsealed vault PII, consent, tasks, and zero device/interaction/audit counts) before accepting repeat `--seed-demo`; reject altered sentinel databases without mutation.
+- [x] Resolve P1-011 (`scripts/test/phase1-demo-smoke.py`): fix raw regex escapes (`\.`, `\+`), add `--test-regex` self-test, and add tampered-12-lead sentinel rejection check against live PostgreSQL.
+- [x] Document recovered authoritative dataset criteria (`docs/P1-009_DATASET_REQUIREMENTS_RECOVERY.md`) from existing repo/audit docs while accurately noting `AUDITOR_REVIEW_PROMPT.md` was absent from Git history and workspace.
+- [ ] Complete independent Codex 2 retest of backend, frontend (`P1-008`), and combined Caddy/API/PostgreSQL/browser integration (`P1-001`, `P1-004`).

@@ -12,7 +12,7 @@ use pragya_api::{
         mem_store::MemCrmStore,
         pg_store::PgCrmStore,
         scale_seed::{seed_scale_postgres, ScaleManifest},
-        seed::{seed_postgres, TENANT_ID},
+        seed::{seed_postgres, verify_demo_database_before_seed},
         store::CrmRepository,
     },
     vault::VaultCrypto,
@@ -162,34 +162,10 @@ async fn seed(scale: bool, demo: bool) -> Result<Option<ScaleManifest>, String> 
     if !demo && !scale && database_name == "pragya_demo" {
         return Err("use --seed-demo for the separate demo database".to_string());
     }
-    if demo {
-        let mut check = pool
-            .begin()
-            .await
-            .map_err(|_| "could not inspect demo database".to_string())?;
-        sqlx::query("SELECT set_config('app.current_tenant_id', $1, true)")
-            .bind(TENANT_ID.to_string())
-            .execute(&mut *check)
-            .await
-            .map_err(|_| "could not scope demo database inspection".to_string())?;
-        let (leads, devices, interactions, audit_events): (i64, i64, i64, i64) = sqlx::query_as(
-            "SELECT (SELECT count(*) FROM leads), (SELECT count(*) FROM devices),
-                        (SELECT count(*) FROM interactions), (SELECT count(*) FROM audit_events)",
-        )
-        .fetch_one(&mut *check)
-        .await
-        .map_err(|_| "demo database requires applied migrations".to_string())?;
-        check
-            .rollback()
-            .await
-            .map_err(|_| "could not close demo inspection".to_string())?;
-        if !demo_counts_allowed(leads, devices, interactions, audit_events) {
-            return Err(
-                "--seed-demo requires an empty or existing 12-lead demo database".to_string(),
-            );
-        }
-    }
     let vault = VaultCrypto::new(aead_key, hmac_key, 1);
+    if demo {
+        verify_demo_database_before_seed(&pool, &vault).await?;
+    }
     if scale {
         let random_seed = env::var("PRAGYA_SYNTHETIC_SEED")
             .map_err(|_| "--seed-scale requires PRAGYA_SYNTHETIC_SEED".to_string())?
@@ -206,24 +182,6 @@ async fn seed(scale: bool, demo: bool) -> Result<Option<ScaleManifest>, String> 
             .map_err(|_| {
                 "check that migrations are applied and the seed role has write access".to_string()
             })
-    }
-}
-
-fn demo_counts_allowed(leads: i64, devices: i64, interactions: i64, audit_events: i64) -> bool {
-    matches!(leads, 0 | 12) && devices == 0 && interactions == 0 && audit_events == 0
-}
-
-#[cfg(test)]
-mod demo_seed_tests {
-    use super::demo_counts_allowed;
-
-    #[test]
-    fn demo_database_accepts_only_empty_or_small_fixture() {
-        assert!(demo_counts_allowed(0, 0, 0, 0));
-        assert!(demo_counts_allowed(12, 0, 0, 0));
-        assert!(!demo_counts_allowed(1000, 0, 0, 0));
-        assert!(!demo_counts_allowed(12, 1, 0, 0));
-        assert!(!demo_counts_allowed(12, 0, 2000, 10000));
     }
 }
 
