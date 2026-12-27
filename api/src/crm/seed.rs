@@ -452,6 +452,8 @@ pub struct DemoPiiRow {
     pub phone_nonce: Option<Vec<u8>>,
     pub encrypted_email: Option<Vec<u8>>,
     pub email_nonce: Option<Vec<u8>>,
+    pub match_tokens: serde_json::Value,
+    pub key_version: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -542,6 +544,8 @@ pub fn expected_demo_snapshot(vault: &VaultCrypto) -> DemoDatabaseSnapshot {
             phone_nonce: sealed.phone_nonce,
             encrypted_email: sealed.encrypted_email,
             email_nonce: sealed.email_nonce,
+            match_tokens: serde_json::to_value(&sealed.match_tokens).expect("json array"),
+            key_version: sealed.key_version,
         });
         consent.push(DemoConsentRow {
             id: Uuid::from_u128(0x2026_0004_0000_0000_0000_0000_0000_0000 + (idx as u128 + 1)),
@@ -637,8 +641,16 @@ pub fn validate_demo_snapshot(
 
     let mut specs = seed_leads();
     specs.sort_by_key(|spec| spec.id);
-    for (row, spec) in snapshot.student_pii.iter().zip(specs.iter()) {
-        if row.lead_id != spec.id {
+    for ((row, exp), spec) in snapshot
+        .student_pii
+        .iter()
+        .zip(expected.student_pii.iter())
+        .zip(specs.iter())
+    {
+        if row.lead_id != spec.id
+            || row.key_version != exp.key_version
+            || row.match_tokens != exp.match_tokens
+        {
             return Err(reject());
         }
         let expected_phone = normalize_phone(spec.phone);
@@ -766,9 +778,11 @@ pub async fn verify_demo_database_before_seed(
             Option<Vec<u8>>,
             Option<Vec<u8>>,
             Option<Vec<u8>>,
+            serde_json::Value,
+            i32,
         ),
     >(
-        "SELECT lead_id, masked_phone, masked_email, encrypted_phone, phone_nonce, encrypted_email, email_nonce
+        "SELECT lead_id, masked_phone, masked_email, encrypted_phone, phone_nonce, encrypted_email, email_nonce, match_tokens, key_version
          FROM student_pii ORDER BY lead_id",
     )
     .fetch_all(&mut *tx)
@@ -784,6 +798,8 @@ pub async fn verify_demo_database_before_seed(
             phone_nonce,
             encrypted_email,
             email_nonce,
+            match_tokens,
+            key_version,
         )| DemoPiiRow {
             lead_id,
             masked_phone,
@@ -792,6 +808,8 @@ pub async fn verify_demo_database_before_seed(
             phone_nonce,
             encrypted_email,
             email_nonce,
+            match_tokens,
+            key_version,
         },
     )
     .collect();
@@ -898,6 +916,14 @@ mod demo_fixture_tests {
         let mut tampered_mask = expected_demo_snapshot(&vault);
         tampered_mask.student_pii[0].masked_email = Some("tampered@example.org".to_string());
         assert!(validate_demo_snapshot(&tampered_mask, &vault).is_err());
+
+        let mut tampered_tokens = expected_demo_snapshot(&vault);
+        tampered_tokens.student_pii[0].match_tokens = serde_json::json!([]);
+        assert!(validate_demo_snapshot(&tampered_tokens, &vault).is_err());
+
+        let mut tampered_key_version = expected_demo_snapshot(&vault);
+        tampered_key_version.student_pii[0].key_version = 99;
+        assert!(validate_demo_snapshot(&tampered_key_version, &vault).is_err());
 
         let wrong_key_vault = VaultCrypto::new([0x99; 32], [0x42; 32], 1);
         assert!(validate_demo_snapshot(&expected_demo_snapshot(&vault), &wrong_key_vault).is_err());
