@@ -6,6 +6,7 @@ pub mod crm;
 pub mod error;
 pub mod policy;
 pub mod routes;
+pub mod risk_rules;
 pub mod vault;
 
 use std::sync::Arc;
