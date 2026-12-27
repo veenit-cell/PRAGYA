@@ -37,10 +37,12 @@ test.describe('PRAGYA live API integration', () => {
 		expect(session.authenticated).toBe(true);
 		expect(['counsellor', 'team_lead', 'manager']).toContain(session.role);
 		expect(session.user_id).toMatch(/^[0-9a-f-]{36}$/i);
-		const cookies = login.headers()['set-cookie'];
-		expect(cookies).toContain('pragya_session=');
-		expect(cookies).toContain('pragya_csrf=');
-		const cookieHeader = cookies.split(/, (?=[^;,]+=)/).map((c) => c.split(';')[0]).join('; ');
+		const cookies = login.headersArray()
+			.filter((header) => header.name.toLowerCase() === 'set-cookie')
+			.map((header) => header.value);
+		expect(cookies.join('; ')).toContain('pragya_session=');
+		expect(cookies.join('; ')).toContain('pragya_csrf=');
+		const cookieHeader = cookies.map((cookie) => cookie.split(';')[0]).join('; ');
 		const csrf = cookieHeader.match(/(?:^|; )pragya_csrf=([^;]+)/)?.[1];
 		expect(csrf).toBeTruthy();
 		const authHeaders = { Cookie: cookieHeader, 'x-csrf-token': decodeURIComponent(csrf!) };
@@ -48,7 +50,7 @@ test.describe('PRAGYA live API integration', () => {
 		const me = await request.get('/api/auth/me', { headers: authHeaders });
 		expect(me.status(), await me.text()).toBe(200);
 		expect((await me.json()).user_id).toBe(session.user_id);
-		const protectedWithoutCookie = await request.get('/api/leads?limit=5');
+		const protectedWithoutCookie = await request.get('/api/leads?limit=5', { headers: { Cookie: '' } });
 		expect([401, 403]).toContain(protectedWithoutCookie.status());
 
 		const roles = await request.get('/api/counsellors', { headers: authHeaders });
