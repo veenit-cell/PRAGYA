@@ -404,4 +404,70 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		await page.getByRole('button', { name: 'Refresh Manager View' }).click();
 		await expect(auditSection.getByText('synthetic_audit_view')).toBeVisible();
 	});
+
+	test('Phase 2 UI admissions contract (route-stubbed): intake duplicate notice and South-team counsellor scoping', async ({
+		page
+	}) => {
+		const southTeamId = '20260001-0000-0000-0000-000000000002';
+		const southCounsellorId = '20260002-0000-0000-0000-000000000006';
+		const stubLead = {
+			id: '00000000-0000-4000-8000-000000000111',
+			tenant_id: '20260000-0000-0000-0000-000000000001',
+			team_id: southTeamId,
+			owner_id: southCounsellorId,
+			display_name: 'South Lead Stub',
+			programme: 'B.Des Product Design',
+			source: 'web_form',
+			stage: 'new',
+			masked_phone: '+91-******0199',
+			masked_email: 's***@example.edu',
+			duplicate_review_pending: true,
+			created_at: '2026-12-27T12:00:00Z',
+			updated_at: '2026-12-27T12:00:00Z'
+		};
+
+		await page.route('**/api/**', async (route) => {
+			const url = new URL(route.request().url());
+			const method = route.request().method();
+			if (url.pathname === '/api/intake' && method === 'POST') {
+				return route.fulfill({
+					status: 201,
+					contentType: 'application/json',
+					body: JSON.stringify(stubLead)
+				});
+			}
+			if (url.pathname === '/api/leads' && method === 'GET') {
+				return route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({ items: [stubLead], limit: 20, offset: 0, total_in_scope: 1 })
+				});
+			}
+			if (url.pathname === `/api/leads/${stubLead.id}/assign` && method === 'POST') {
+				return route.fulfill({
+					status: 403,
+					contentType: 'application/json',
+					body: JSON.stringify({ error: 'forbidden', message: 'Cross-team assignment denied' })
+				});
+			}
+			return route.fulfill({ status: 404, body: '{}' });
+		});
+
+		await page.goto('/intake');
+		await page.getByLabel('Applicant Name').fill('South Lead Stub');
+		await page.getByLabel('Synthetic Phone').fill('+91-00000-00199');
+		await page.getByLabel('Synthetic Email').fill('south.stub@example.edu');
+		await page.getByRole('button', { name: 'Capture & Auto-Assign Lead' }).click();
+
+		await expect(page.getByText('Allocation Confirmed')).toBeVisible();
+		await expect(
+			page.getByText('Possible Duplicate Flagged for Manager Review (both records preserved).')
+		).toBeVisible();
+
+		await page.goto('/team-lead');
+		const ownerSelect = page.getByLabel('Reassign Owner');
+		await expect(ownerSelect).toHaveValue(southCounsellorId);
+		await page.getByRole('button', { name: 'Assign Lead' }).click();
+		await expect(page.getByText(/HTTP 403: Cross-team assignment denied/)).toBeVisible();
+	});
 });

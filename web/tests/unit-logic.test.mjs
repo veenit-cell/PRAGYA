@@ -282,3 +282,20 @@ test('P1-008 resolveAuditLedgerDisplay separates access denial, transport/5xx fa
 	assert.ok(managerSource.includes('resolveAuditLedgerDisplay'));
 	assert.equal(managerSource.includes("isAccessDenial(auditError) ? 'denied' : 'empty'"), false);
 });
+
+test('Phase 2 IntakeForm surfaces duplicate review flag and TeamLeadView scopes counsellors by lead team', () => {
+	const intakePath = path.resolve(
+		import.meta.dirname,
+		'../src/lib/components/IntakeForm.svelte'
+	);
+	const intakeSource = fs.readFileSync(intakePath, 'utf8');
+	assert.ok(intakeSource.includes('createdLead.duplicate_review_pending'));
+	assert.ok(intakeSource.includes('Possible Duplicate Flagged for Manager Review'));
+
+	const teamLeadPath = path.resolve(
+		import.meta.dirname,
+		'../src/lib/components/TeamLeadView.svelte'
+	);
+	const teamLeadSource = fs.readFileSync(teamLeadPath, 'utf8');
+	assert.ok(teamLeadSource.includes('selectedLead?.team_id'));
+});

@@ -37,9 +37,12 @@
 	let stageFeedback = $state<string | null>(null);
 	let stageError = $state<string | null>(null);
 
-	const teamCounsellors = SYNTHETIC_STAFF.filter(
-		(s) => s.role === 'counsellor' && s.team_id === TEAM_NORTH_ID
-	);
+	const allCounsellors = SYNTHETIC_STAFF.filter((s) => s.role === 'counsellor');
+	let teamCounsellors = $derived.by(() => {
+		if (!selectedLead?.team_id) return allCounsellors;
+		const matching = allCounsellors.filter((s) => s.team_id === selectedLead?.team_id);
+		return matching.length > 0 ? matching : allCounsellors;
+	});
 
 	let scopedPreviewAll = $derived(
 		workspaceUi.previewMode

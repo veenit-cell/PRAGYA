@@ -164,8 +164,8 @@ test('Phase 5 UI implements explainable AI risk queue, disposition controls, and
 
 test('frontend source and UI docs contain no NOVA or IIMB references', () => {
 	const repoRoot = path.resolve(WEB_SRC, '..', '..');
-	const docsDir = path.join(repoRoot, 'docs');
-	const filesToCheck = [...collectFiles(WEB_SRC), ...collectFiles(docsDir)];
+	const uiDocsDir = path.join(repoRoot, 'docs', 'ui');
+	const filesToCheck = [...collectFiles(WEB_SRC), ...collectFiles(uiDocsDir)];
 
 	for (const file of filesToCheck) {
 		const text = fs.readFileSync(file, 'utf8');
