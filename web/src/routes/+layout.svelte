@@ -722,6 +722,13 @@
 			padding: 1rem 0.9rem 5.25rem;
 		}
 
+		.toast-stack {
+			bottom: 4.75rem;
+			right: 0.75rem;
+			left: 0.75rem;
+			max-width: none;
+		}
+
 		.mobile-bottom-nav {
 			display: grid;
 			grid-template-columns: repeat(5, minmax(0, 1fr));

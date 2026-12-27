@@ -47,6 +47,14 @@
 			: leads
 	);
 
+	let teamWorkload = $derived.by(() => {
+		if (!workspaceUi.previewMode) return [];
+		const teamIds = new Set(teamCounsellors.map((c) => c.id));
+		return workspaceUi.previewDashboardMetrics.counsellor_performance.filter((row) =>
+			teamIds.has(row.user_id)
+		);
+	});
+
 	let stageCounts = $derived.by(() => {
 		const source = workspaceUi.previewMode
 			? workspaceUi.allPreviewLeads.filter((l) => l.team_id === TEAM_NORTH_ID)
@@ -137,7 +145,9 @@
 			const updated = { ...selectedLead, owner_id: targetOwnerId };
 			selectedLead = updated;
 			leads = leads.map((l) => (l.id === updated.id ? updated : l));
-			assignFeedback = `Preview lead assigned to ${targetStaff?.display_name ?? targetOwnerId}.`;
+			const label = targetStaff?.display_name ?? targetOwnerId;
+			assignFeedback = `Preview lead assigned to ${label}.`;
+			workspaceUi.addToast('ok', `Lead assigned to ${label}.`);
 			return;
 		}
 
@@ -199,7 +209,7 @@
 			</div>
 			<button type="button" class="btn btn-secondary" onclick={loadTeamLeads}>Refresh Queue</button>
 		</div>
-		<div class="stage-counts">
+			<div class="stage-counts">
 			{#each stageCounts as item}
 				<div class="count-chip">
 					<span class="muted">{item.label}</span>
@@ -207,6 +217,25 @@
 				</div>
 			{/each}
 		</div>
+
+		{#if workspaceUi.previewMode && teamWorkload.length > 0}
+			<div class="workload-block">
+				<div class="workload-head">
+					<span class="small-muted">Team Counsellor Workload (from active `demo_master.json` queue)</span>
+					<span class="badge">Simulated Team Metrics</span>
+				</div>
+				<div class="workload-grid">
+					{#each teamWorkload as member (member.user_id)}
+						<div class="workload-chip">
+							<strong>{member.name}</strong>
+							<span class="small-muted">
+								{member.assigned} assigned · {member.converted} enrolled · {member.pending_tasks} open tasks
+							</span>
+						</div>
+					{/each}
+				</div>
+			</div>
+		{/if}
 	</section>
 
 	<div class="workspace-grid">
@@ -349,6 +378,38 @@
 		font-size: 20px;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
+	}
+
+	.workload-block {
+		margin-top: 0.9rem;
+		padding-top: 0.85rem;
+		border-top: 1px solid var(--border);
+	}
+
+	.workload-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin-bottom: 0.55rem;
+		flex-wrap: wrap;
+	}
+
+	.workload-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+		gap: 0.55rem;
+	}
+
+	.workload-chip {
+		background: var(--bg);
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		padding: 0.6rem 0.75rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+		font-size: 13px;
 	}
 
 	.workspace-grid {

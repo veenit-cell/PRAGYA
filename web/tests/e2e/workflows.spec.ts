@@ -164,4 +164,143 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 			expect(v).not.toMatch(/pragya|preview|0101|example\.|aarav|deshmukh/i);
 		}
 	});
+
+	test('Live UI API wiring & ConfirmModal flows (route-stubbed OpenAPI 0.2.0)', async ({ page }) => {
+		const calls: string[] = [];
+		const stubLead = {
+			id: '00000000-0000-4000-8000-000000000001',
+			tenant_id: '00000000-0000-4000-8000-000000000002',
+			team_id: '00000000-0000-4000-8000-000000000003',
+			owner_id: '00000000-0000-4000-8000-000000000004',
+			display_name: 'Stub Masked Lead',
+			programme: 'B.Tech CSE',
+			source: 'web_form',
+			stage: 'contacted',
+			masked_phone: '+91-******0999',
+			masked_email: 's***@example.invalid',
+			created_at: '2026-12-27T10:00:00Z',
+			updated_at: '2026-12-27T10:00:00Z'
+		};
+
+		await page.route('**/api/**', async (route) => {
+			const url = new URL(route.request().url());
+			const method = route.request().method();
+			calls.push(`${method} ${url.pathname}`);
+
+			if (url.pathname === '/api/health' || url.pathname === '/api/ready') {
+				return route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({ status: 'ok', service: 'pragya-api', database: 'ok' })
+				});
+			}
+			if (url.pathname === '/api/auth/login' && method === 'POST') {
+				return route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({ role: 'manager', staff_id: stubLead.owner_id })
+				});
+			}
+			if (url.pathname === '/api/auth/logout' && method === 'POST') {
+				return route.fulfill({ status: 204, body: '' });
+			}
+			if (url.pathname === '/api/leads' && method === 'GET') {
+				return route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({ items: [stubLead], limit: 20, offset: 0, total_in_scope: 1 })
+				});
+			}
+			if (url.pathname === `/api/leads/${stubLead.id}` && method === 'GET') {
+				return route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						lead: stubLead,
+						open_tasks: [],
+						duplicate_review_pending: true
+					})
+				});
+			}
+			if (url.pathname === `/api/leads/${stubLead.id}/timeline`) {
+				return route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({ items: [] })
+				});
+			}
+			if (url.pathname === `/api/leads/${stubLead.id}/tasks` && method === 'POST') {
+				return route.fulfill({
+					status: 201,
+					contentType: 'application/json',
+					body: JSON.stringify({
+						id: '00000000-0000-4000-8000-000000000099',
+						title: 'Live API follow-up',
+						status: 'open',
+						due_at: '2026-12-30T10:00:00Z'
+					})
+				});
+			}
+			if (
+				url.pathname ===
+					`/api/leads/${stubLead.id}/tasks/00000000-0000-4000-8000-000000000099/complete` &&
+				method === 'POST'
+			) {
+				return route.fulfill({ status: 204, body: '' });
+			}
+			if (url.pathname === `/api/leads/${stubLead.id}/duplicate-review` && method === 'POST') {
+				return route.fulfill({ status: 204, body: '' });
+			}
+			if (url.pathname === `/api/leads/${stubLead.id}/stage` && method === 'PATCH') {
+				return route.fulfill({
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify({ ...stubLead, stage: 'closed_lost' })
+				});
+			}
+			return route.fulfill({ status: 404, body: '{}' });
+		});
+
+		// 1. Live Sign-In & Sign-Out ConfirmModal
+		await page.goto('/access');
+		await page.getByLabel('Staff Email').fill('manager.stub@example.invalid');
+		await page.getByLabel('Password').fill('synthetic-stub-only');
+		await page.getByRole('button', { name: 'Sign In' }).click();
+		await expect(page.getByText('Staff session established via secure cookie.')).toBeVisible();
+		await expect(page.getByText('Session Active (manager)')).toBeVisible();
+
+		// 2. Navigate to Dashboard while live session is active: Clear Duplicate, create/complete task, Closed Lost modal
+		await page.getByRole('link', { name: 'Dashboard' }).click();
+		await expect(page.getByText('Possible Duplicate')).toBeVisible();
+		await page.getByRole('button', { name: 'Clear Duplicate' }).click();
+		await expect(page.getByText('Possible Duplicate')).toHaveCount(0);
+
+		await page.getByLabel('New follow-up task').fill('Live API follow-up');
+		await page.getByRole('button', { name: 'Add Follow-Up' }).click();
+		await expect(page.getByText('Live API follow-up')).toBeVisible();
+		await page.getByRole('button', { name: 'Mark Done' }).click();
+		await expect(
+			page.getByRole('region', { name: /Follow-Up Tasks/ }).getByText('Follow-up task completed.')
+		).toBeVisible();
+
+		await page.getByRole('button', { name: 'Move to Closed Lost' }).click();
+		const dialog = page.getByRole('alertdialog');
+		await expect(dialog).toBeVisible();
+		await dialog.getByRole('button', { name: 'Confirm Closed Lost' }).click();
+		await expect(page.getByText("Stage updated to 'closed_lost'.")).toBeVisible();
+
+		// 3. Return to Access & test Sign Out confirmation modal
+		await page.getByRole('link', { name: 'Access & Health' }).click();
+		await page.getByRole('button', { name: 'Sign Out' }).click();
+		const signoutDialog = page.getByRole('alertdialog');
+		await expect(signoutDialog).toBeVisible();
+		await signoutDialog.getByRole('button', { name: 'Sign Out' }).click();
+		await expect(page.getByText('Signed out cleanly on server.')).toBeVisible();
+
+		expect(calls).toContain('POST /api/auth/login');
+		expect(calls).toContain('POST /api/auth/logout');
+		expect(calls).toContain(`POST /api/leads/${stubLead.id}/duplicate-review`);
+		expect(calls).toContain(`POST /api/leads/${stubLead.id}/tasks`);
+		expect(calls).toContain(`PATCH /api/leads/${stubLead.id}/stage`);
+	});
 });

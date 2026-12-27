@@ -218,6 +218,9 @@ class WorkspaceUiState {
 	addToast(kind: UiToast['kind'], message: string) {
 		const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 		this.toasts = [{ id, kind, message }, ...this.toasts].slice(0, 4);
+		if (typeof window !== 'undefined') {
+			window.setTimeout(() => this.dismissToast(id), 4500);
+		}
 	}
 
 	dismissToast(id: string) {

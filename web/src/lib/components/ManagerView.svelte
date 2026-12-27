@@ -219,6 +219,27 @@
 					<span class="small-muted">Scenarios: {SYNTHETIC_DEMO_SCENARIOS.length}</span>
 				</div>
 			</div>
+
+			<details class="scenarios-box">
+				<summary>Demo Walkthrough Scenarios ({SYNTHETIC_DEMO_SCENARIOS.length})</summary>
+				<div class="scenarios-grid">
+					{#each SYNTHETIC_DEMO_SCENARIOS as sc (sc.id)}
+						<div class="scenario-card">
+							<div class="scenario-top">
+								<strong>{sc.id}: {sc.title}</strong>
+								{#if sc.lead_id}
+									<span class="badge">{sc.lead_id}</span>
+								{/if}
+							</div>
+							<ul>
+								{#each sc.steps as step}
+									<li class="small-muted">{step}</li>
+								{/each}
+							</ul>
+						</div>
+					{/each}
+				</div>
+			</details>
 		</section>
 	{/if}
 
@@ -469,6 +490,46 @@
 		min-height: 32px;
 		padding: 0 0.65rem;
 		font-size: 12px;
+	}
+
+	.scenarios-box {
+		margin-top: 0.9rem;
+		padding-top: 0.85rem;
+		border-top: 1px solid var(--border);
+	}
+
+	.scenarios-box summary {
+		cursor: pointer;
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--primary);
+	}
+
+	.scenarios-grid {
+		margin-top: 0.75rem;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+		gap: 0.65rem;
+	}
+
+	.scenario-card {
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: var(--bg);
+		padding: 0.65rem 0.75rem;
+	}
+
+	.scenario-top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.4rem;
+		font-size: 13px;
+	}
+
+	.scenario-card ul {
+		margin: 0.4rem 0 0;
+		padding-left: 1rem;
 	}
 
 	.funnel-cell {
