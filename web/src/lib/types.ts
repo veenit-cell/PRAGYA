@@ -133,6 +133,9 @@ export interface TaskSummary {
 	title: string;
 	status: string;
 	due_at: string;
+	is_overdue?: boolean;
+	priority?: string;
+	assigned_to?: string;
 }
 
 export interface LeadDetailResponse {
@@ -232,4 +235,84 @@ export interface RiskEvaluationSummary {
 	rules_baseline_note?: string;
 	is_synthetic_evaluation: boolean;
 	rules_fallback?: boolean;
+}
+
+export interface SecurityIncidentRecord {
+	id: string;
+	type: string;
+	severity: 'low' | 'medium' | 'high';
+	user_id: string;
+	device_id: string;
+	lead_id: string | null;
+	status: 'open' | 'under_review' | 'resolved_demo';
+	timestamp: string;
+	simulated: boolean;
+	manager_review_by: string;
+	description: string;
+	session_id: string;
+	audit_id: string;
+}
+
+export interface SessionPreviewRecord {
+	id: string;
+	user_id: string;
+	device_id: string;
+	started_at: string;
+	ended_at: string | null;
+	outcome: 'authorized' | 'denied_unregistered_device' | 'expired';
+	ip_masked: string;
+	simulated: boolean;
+	incident_id: string | null;
+}
+
+export interface StageHistoryEntry {
+	id: string;
+	lead_id: string;
+	from_stage: LeadStage | null;
+	to_stage: LeadStage;
+	changed_by: string;
+	timestamp: string;
+	reason: string;
+}
+
+export interface CourseOption {
+	id: string;
+	name: string;
+	institution_id: string;
+	duration_years: number;
+	annual_fee_inr_demo: number;
+	intake_demo: number;
+}
+
+export interface DemoScenarioItem {
+	id: string;
+	title: string;
+	lead_id: string | null;
+	user_id: string;
+	steps: string[];
+	record_refs: string[];
+}
+
+export interface PreviewDashboardMetrics {
+	reference_date: string;
+	total_leads: number;
+	new_leads_today: number;
+	contacted_leads: number;
+	pending_follow_ups: number;
+	overdue_follow_ups: number;
+	converted: number;
+	conversion_rate: number;
+	device_compliance: number;
+	approved_devices: number;
+	total_devices: number;
+	security_alerts_open: number;
+	avg_response_time_hours: number;
+	funnel: Array<{ stage: LeadStage; label: string; count: number }>;
+	counsellor_performance: Array<{
+		user_id: string;
+		name: string;
+		assigned: number;
+		converted: number;
+		pending_tasks: number;
+	}>;
 }

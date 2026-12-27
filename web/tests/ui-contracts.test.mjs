@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
+import { SYNTHETIC_LEADS } from '../src/lib/preview/synthetic.ts';
+
 const WEB_SRC = path.resolve(import.meta.dirname, '..', 'src');
 
 function collectFiles(dir) {
@@ -16,19 +18,13 @@ function collectFiles(dir) {
 }
 
 test('synthetic preview fixtures contain only masked phone and email values', () => {
-	const syntheticPath = path.join(WEB_SRC, 'lib', 'preview', 'synthetic.ts');
-	const text = fs.readFileSync(syntheticPath, 'utf8');
-
-	const phones = [...text.matchAll(/masked_phone:\s*'([^']+)'/g)].map((m) => m[1]);
-	const emails = [...text.matchAll(/masked_email:\s*'([^']+)'/g)].map((m) => m[1]);
-
-	assert.ok(phones.length > 0);
-	assert.ok(emails.length > 0);
-	for (const p of phones) {
-		assert.ok(p.includes('******'), `Expected masked phone, got ${p}`);
-	}
-	for (const e of emails) {
-		assert.ok(e.includes('***@example.'), `Expected masked synthetic email, got ${e}`);
+	assert.equal(SYNTHETIC_LEADS.length, 50);
+	for (const lead of SYNTHETIC_LEADS) {
+		assert.ok(lead.masked_phone && lead.masked_phone.includes('******'), `Expected masked phone for ${lead.id}, got ${lead.masked_phone}`);
+		assert.ok(
+			lead.masked_email && lead.masked_email.includes('***@example.'),
+			`Expected masked synthetic email for ${lead.id}, got ${lead.masked_email}`
+		);
 	}
 });
 

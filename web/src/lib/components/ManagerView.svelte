@@ -12,9 +12,9 @@
 	import StatusState from '#lib/components/StatusState.svelte';
 	import {
 		SYNTHETIC_AUDIT_EVENTS,
+		SYNTHETIC_DEMO_SCENARIOS,
 		SYNTHETIC_DEVICES,
-		SYNTHETIC_RISK_EVENTS,
-		scopePreviewLeadsForRole
+		formatOwnerLabel
 	} from '#lib/preview/synthetic.ts';
 	import { workspaceUi } from '#lib/stores/workspace.svelte.ts';
 	import {
@@ -48,24 +48,32 @@
 	}
 
 	let funnelCounts = $derived(
-		PIPELINE_STAGES.map((s) => ({
-			id: s.id,
-			label: s.label,
-			count: leads.filter((l) => l.stage === s.id).length
-		}))
+		workspaceUi.previewMode
+			? workspaceUi.previewDashboardMetrics.funnel.map((f) => ({
+					id: f.stage,
+					label: f.label,
+					count: f.count
+				}))
+			: PIPELINE_STAGES.map((s) => ({
+					id: s.id,
+					label: s.label,
+					count: leads.filter((l) => l.stage === s.id).length
+				}))
 	);
+
+	let activeAuditSlice = $derived(auditEvents.slice(0, 50));
 
 	async function loadManagerWorkspace() {
 		dispositionFeedback = null;
 		dispositionError = null;
 		if (workspaceUi.previewMode) {
-			leads = scopePreviewLeadsForRole('manager', workspaceUi.previewCreatedLeads);
+			leads = workspaceUi.allPreviewLeads;
 			totalLeads = leads.length;
 			leadsError = null;
 			devices = SYNTHETIC_DEVICES;
 			auditEvents = SYNTHETIC_AUDIT_EVENTS;
 			auditError = null;
-			riskEvents = SYNTHETIC_RISK_EVENTS;
+			riskEvents = workspaceUi.previewRiskEvents;
 			riskEvaluation = null;
 			riskError = null;
 			return;
@@ -140,7 +148,8 @@
 		dispositionFeedback = null;
 		dispositionError = null;
 		if (workspaceUi.previewMode) {
-			riskEvents = riskEvents.map((r) => (r.id === id ? { ...r, disposition } : r));
+			workspaceUi.updatePreviewRiskDisposition(id, disposition);
+			riskEvents = workspaceUi.previewRiskEvents;
 			dispositionFeedback = `Preview alert marked '${disposition}'.`;
 			return;
 		}
@@ -171,6 +180,48 @@
 </script>
 
 <div class="manager-stack">
+	{#if workspaceUi.previewMode}
+		<section class="card" aria-labelledby="demo-kpis-heading">
+			<div class="section-head">
+				<div>
+					<h2 id="demo-kpis-heading">Calculated Preview Intelligence</h2>
+					<p class="muted caption">
+						Metrics computed dynamically from active `demo_master.json` preview records using
+						documented formulas (as of {workspaceUi.previewDashboardMetrics.reference_date}).
+					</p>
+				</div>
+				<span class="badge badge-warn">Simulated Preview Formulas</span>
+			</div>
+			<div class="kpi-grid-mgr">
+				<div class="funnel-cell">
+					<span class="muted">Total Leads</span>
+					<strong>{workspaceUi.previewDashboardMetrics.total_leads}</strong>
+					<span class="small-muted">New today: {workspaceUi.previewDashboardMetrics.new_leads_today}</span>
+				</div>
+				<div class="funnel-cell">
+					<span class="muted">Conversion Rate</span>
+					<strong>{(workspaceUi.previewDashboardMetrics.conversion_rate * 100).toFixed(1)}%</strong>
+					<span class="small-muted">{workspaceUi.previewDashboardMetrics.converted} enrolled</span>
+				</div>
+				<div class="funnel-cell">
+					<span class="muted">Pending / Overdue Tasks</span>
+					<strong>{workspaceUi.previewDashboardMetrics.pending_follow_ups} / {workspaceUi.previewDashboardMetrics.overdue_follow_ups}</strong>
+					<span class="small-muted">Contacted: {workspaceUi.previewDashboardMetrics.contacted_leads}</span>
+				</div>
+				<div class="funnel-cell">
+					<span class="muted">Avg Response Time</span>
+					<strong>{workspaceUi.previewDashboardMetrics.avg_response_time_hours}h</strong>
+					<span class="small-muted">Device compliance: {(workspaceUi.previewDashboardMetrics.device_compliance * 100).toFixed(1)}%</span>
+				</div>
+				<div class="funnel-cell">
+					<span class="muted">Open Security Alerts</span>
+					<strong>{workspaceUi.previewDashboardMetrics.security_alerts_open}</strong>
+					<span class="small-muted">Scenarios: {SYNTHETIC_DEMO_SCENARIOS.length}</span>
+				</div>
+			</div>
+		</section>
+	{/if}
+
 	<section class="card" aria-labelledby="funnel-heading">
 		<div class="section-head">
 			<div>
@@ -241,6 +292,67 @@
 		{/if}
 	</section>
 
+	{#if workspaceUi.previewMode}
+		<section class="card" aria-labelledby="incidents-heading">
+			<div class="section-head">
+				<div>
+					<h2 id="incidents-heading">Security Incidents Preview ({workspaceUi.previewIncidents.length})</h2>
+					<p class="muted caption">
+						Simulated access-boundary incidents and device denials (`demo_master.json`). Never
+						represents production enforcement.
+					</p>
+				</div>
+				<span class="badge badge-warn">Simulated Security Scenarios</span>
+			</div>
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>ID</th>
+							<th>Type</th>
+							<th>Severity</th>
+							<th>Actor / Device</th>
+							<th>Status</th>
+							<th>Action</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each workspaceUi.previewIncidents as inc (inc.id)}
+							<tr>
+								<td class="mono">{inc.id}</td>
+								<td>{inc.type.replaceAll('_', ' ')}</td>
+								<td>
+									<span class={['badge', inc.severity === 'high' ? 'badge-err' : inc.severity === 'medium' ? 'badge-warn' : '']}>
+										{inc.severity}
+									</span>
+								</td>
+								<td>{formatOwnerLabel(inc.user_id)} · <span class="mono">{inc.device_id}</span></td>
+								<td>
+									<span class={['badge', inc.status === 'resolved_demo' ? 'badge-ok' : 'badge-warn']}>
+										{inc.status}
+									</span>
+								</td>
+								<td>
+									<button
+										type="button"
+										class="btn btn-secondary btn-sm"
+										onclick={() =>
+											workspaceUi.updatePreviewIncidentStatus(
+												inc.id,
+												inc.status === 'resolved_demo' ? 'open' : 'resolved_demo'
+											)}
+									>
+										{inc.status === 'resolved_demo' ? 'Reopen Demo' : 'Resolve Demo'}
+									</button>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		</section>
+	{/if}
+
 	<RiskReviewPanel
 		events={riskEvents}
 		evaluation={riskEvaluation}
@@ -257,9 +369,10 @@
 	<section class="card" aria-labelledby="audit-heading">
 		<div class="section-head">
 			<div>
-				<h2 id="audit-heading">Record-Level Audit Ledger</h2>
+				<h2 id="audit-heading">Record-Level Audit Ledger ({auditEvents.length})</h2>
 				<p class="muted caption">
-					Every masked lead view, allow/deny policy check, and hash-chained event is recorded.
+					Every masked lead view, allow/deny policy check, and hash-chained event is recorded
+					{auditEvents.length > 50 ? ' (showing latest 50 rows).' : '.'}
 				</p>
 			</div>
 		</div>
@@ -288,7 +401,7 @@
 						</tr>
 					</thead>
 					<tbody>
-						{#each auditEvents as ev (ev.id)}
+						{#each activeAuditSlice as ev (ev.id)}
 							<tr>
 								<td>{new Date(ev.timestamp).toLocaleString()}</td>
 								<td class="mono">{ev.action}</td>
@@ -344,6 +457,18 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
 		gap: 0.6rem;
+	}
+
+	.kpi-grid-mgr {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+		gap: 0.75rem;
+	}
+
+	.btn-sm {
+		min-height: 32px;
+		padding: 0 0.65rem;
+		font-size: 12px;
 	}
 
 	.funnel-cell {

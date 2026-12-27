@@ -17,10 +17,11 @@
 	import StatusState from '#lib/components/StatusState.svelte';
 	import TimelineComposer from '#lib/components/TimelineComposer.svelte';
 	import {
+		DEMO_REFERENCE_DATE,
+		PREVIEW_COUNSELLOR_ID,
 		SYNTHETIC_CONSENT_BY_LEAD,
-		SYNTHETIC_TASKS_BY_LEAD,
-		SYNTHETIC_TIMELINE_SEED,
-		scopePreviewLeadsForRole
+		SYNTHETIC_HISTORY_BY_LEAD,
+		formatOwnerLabel
 	} from '#lib/preview/synthetic.ts';
 	import { workspaceUi } from '#lib/stores/workspace.svelte.ts';
 	import {
@@ -60,8 +61,6 @@
 		summary: string;
 		idempotencyKey: string;
 	} | null>(null);
-	let previewTimelineExtras = $state<Record<string, TimelineInteraction[]>>({});
-	let previewTaskExtras = $state<Record<string, TaskSummary[]>>({});
 	let newTaskTitle = $state('');
 	let newTaskDue = $state('2026-12-28');
 	let savingTask = $state(false);
@@ -69,6 +68,12 @@
 	let taskFeedback = $state<string | null>(null);
 	let taskError = $state<string | null>(null);
 	let taskStartMs = $state(Date.now());
+
+	let stageHistory = $derived(
+		workspaceUi.previewMode && selectedLead
+			? (SYNTHETIC_HISTORY_BY_LEAD[selectedLead.id] ?? [])
+			: []
+	);
 
 	let stageCounts = $derived.by(() => {
 		const counts: Partial<Record<LeadStage, number>> = {};
@@ -83,15 +88,21 @@
 	let openTasksCount = $derived(openTasks.filter((t) => t.status === 'open').length);
 
 	let groupedTasks = $derived.by(() => {
-		const todayPrefix = new Date().toISOString().slice(0, 10);
+		const todayPrefix = workspaceUi.previewMode
+			? DEMO_REFERENCE_DATE.slice(0, 10)
+			: new Date().toISOString().slice(0, 10);
 		const overdue: TaskSummary[] = [];
 		const today: TaskSummary[] = [];
 		const upcoming: TaskSummary[] = [];
 		for (const task of openTasks) {
 			const day = task.due_at.slice(0, 10);
-			if (day < todayPrefix && task.status === 'open') overdue.push(task);
-			else if (day === todayPrefix) today.push(task);
-			else upcoming.push(task);
+			if (task.status === 'open' && (task.is_overdue || day < todayPrefix)) {
+				overdue.push(task);
+			} else if (day === todayPrefix) {
+				today.push(task);
+			} else {
+				upcoming.push(task);
+			}
 		}
 		return [
 			{ key: 'overdue', label: 'Overdue', items: overdue },
@@ -104,11 +115,11 @@
 		stageFeedback = null;
 		stageError = null;
 		if (workspaceUi.previewMode) {
-			const all = scopePreviewLeadsForRole('counsellor', workspaceUi.previewCreatedLeads).filter(
-				(l) => !stageFilter || l.stage === stageFilter
+			const filtered = workspaceUi.allPreviewLeads.filter(
+				(l) => l.owner_id === PREVIEW_COUNSELLOR_ID && (!stageFilter || l.stage === stageFilter)
 			);
-			totalInScope = all.length;
-			leads = all.slice(offset, offset + DEFAULT_CLIENT_PAGE_LIMIT);
+			totalInScope = filtered.length;
+			leads = filtered.slice(offset, offset + DEFAULT_CLIENT_PAGE_LIMIT);
 			listError = null;
 			if (!selectedLead || !leads.some((l) => l.id === selectedLead?.id)) {
 				if (leads[0]) await selectLead(leads[0]);
@@ -157,16 +168,10 @@
 
 		if (workspaceUi.previewMode) {
 			duplicateReviewPending = false;
-			const baseTasks = SYNTHETIC_TASKS_BY_LEAD[lead.id] ?? [];
-			const extraTasks = previewTaskExtras[lead.id] ?? [];
-			openTasks = [...extraTasks, ...baseTasks];
+			openTasks = [...(workspaceUi.previewTasksByLead[lead.id] ?? [])];
 			taskFeedback = null;
 			taskError = null;
-			const extra = previewTimelineExtras[lead.id] ?? [];
-			interactions = [
-				...extra,
-				...SYNTHETIC_TIMELINE_SEED.filter((i) => i.lead_id === lead.id)
-			];
+			interactions = workspaceUi.allPreviewTimeline.filter((i) => i.lead_id === lead.id);
 			timelineError = null;
 			return;
 		}
@@ -214,6 +219,7 @@
 		stageError = null;
 
 		if (workspaceUi.previewMode) {
+			workspaceUi.updatePreviewLeadStage(selectedLead.id, nextStage);
 			const updated = { ...selectedLead, stage: nextStage, updated_at: new Date().toISOString() };
 			selectedLead = updated;
 			leads = leads.map((l) => (l.id === updated.id ? updated : l));
@@ -265,10 +271,7 @@
 				provider_ref: `preview-${channel}-${Date.now()}`,
 				created_at: new Date().toISOString()
 			};
-			previewTimelineExtras = {
-				...previewTimelineExtras,
-				[selectedLead.id]: [newItem, ...(previewTimelineExtras[selectedLead.id] ?? [])]
-			};
+			workspaceUi.addPreviewInteraction(selectedLead.id, newItem);
 			interactions = [newItem, ...interactions];
 			lastFailedAction = null;
 			actionFeedback = `Preview ${channel} interaction recorded (client-only).`;
@@ -354,12 +357,10 @@
 				id: `preview-task-${Date.now()}`,
 				title,
 				status: 'open',
-				due_at: dueIso
+				due_at: dueIso,
+				assigned_to: selectedLead.owner_id ?? PREVIEW_COUNSELLOR_ID
 			};
-			previewTaskExtras = {
-				...previewTaskExtras,
-				[selectedLead.id]: [created, ...(previewTaskExtras[selectedLead.id] ?? [])]
-			};
+			workspaceUi.addPreviewTask(selectedLead.id, created);
 			openTasks = [created, ...openTasks];
 			newTaskTitle = '';
 			taskFeedback = 'Follow-up task added in client preview.';
@@ -397,6 +398,7 @@
 		taskFeedback = null;
 		taskError = null;
 		if (workspaceUi.previewMode) {
+			workspaceUi.togglePreviewTask(selectedLead.id, task.id);
 			openTasks = openTasks.map((t) =>
 				t.id === task.id ? { ...t, status: t.status === 'open' ? 'completed' : 'open' } : t
 			);
@@ -612,6 +614,26 @@
 				onSendAction={handleSendAction}
 				onRetryLast={handleRetryLastAction}
 			/>
+
+			{#if workspaceUi.previewMode && stageHistory.length > 0}
+				<section class="card" aria-labelledby="history-heading">
+					<div class="history-head">
+						<h3 id="history-heading">Admissions Stage History ({stageHistory.length})</h3>
+						<span class="badge">Simulated History Trail</span>
+					</div>
+					<ul class="history-list">
+						{#each stageHistory as item (item.id)}
+							<li>
+								<strong>{item.from_stage ?? 'intake'} → {item.to_stage}</strong>
+								<span class="small-muted">
+									by {formatOwnerLabel(item.changed_by)} · {new Date(item.timestamp).toLocaleString()}
+								</span>
+								<p class="small-muted">{item.reason}</p>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
 		{:else}
 			<div class="card empty-workspace">
 				<h2>Counsellor Workspace</h2>
@@ -712,6 +734,38 @@
 
 	.empty-tasks {
 		margin: 0.75rem 0 0;
+	}
+
+	.history-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		margin-bottom: 0.65rem;
+	}
+
+	.history-list {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.55rem;
+	}
+
+	.history-list li {
+		padding: 0.65rem 0.75rem;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: var(--bg);
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+		font-size: 13px;
+	}
+
+	.history-list p {
+		margin: 0;
 	}
 
 	.task-form {

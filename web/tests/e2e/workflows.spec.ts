@@ -21,9 +21,9 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		// Masked contacts only in both queue list and detail card; no Web Storage leaks
 		const queueRegion = page.getByRole('region', { name: 'Scoped Leads' });
 		const contactCardRegion = page.getByRole('region', { name: 'Masked Contact Card' });
-		await expect(queueRegion.getByText('+91-******0101')).toBeVisible();
-		await expect(contactCardRegion.getByText('+91-******0101')).toBeVisible();
-		await expect(contactCardRegion.getByText('a***@example.edu')).toBeVisible();
+		await expect(queueRegion.getByText('+91-******210')).toBeVisible();
+		await expect(contactCardRegion.getByText('+91-******210')).toBeVisible();
+		await expect(contactCardRegion.getByText('a***@example.invalid')).toBeVisible();
 		const storageKeys = await page.evaluate(() => ({
 			local: Object.keys(localStorage),
 			session: Object.keys(sessionStorage)
@@ -32,13 +32,13 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		expect(storageKeys.session.length).toBe(0);
 
 		// Search filter
-		await page.getByLabel('Search loaded leads').fill('Aarav');
-		await expect(page.getByRole('button', { name: /Aarav Deshmukh/ })).toBeVisible();
+		await page.getByLabel('Search loaded leads').fill('Ananya');
+		await expect(page.getByRole('button', { name: /Ananya Sharma/ })).toBeVisible();
 		await page.getByLabel('Search loaded leads').fill('');
 
 		// Keyboard quick transition
-		await page.getByRole('button', { name: 'Move to Contacted' }).click();
-		await expect(page.getByText("Preview stage updated to 'contacted'.")).toBeVisible();
+		await page.getByRole('button', { name: 'Move to Qualified' }).click();
+		await expect(page.getByText("Preview stage updated to 'qualified'.")).toBeVisible();
 
 		// Follow-up task creation
 		await page.getByLabel('New follow-up task').fill('Verify synthetic brochure follow-up');
@@ -113,8 +113,11 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		await page.getByRole('link', { name: 'Manager' }).click();
 		await expect(page.getByRole('button', { name: 'UI Preview: On' })).toBeVisible();
 		await expect(page.getByText('Client-Only Synthetic Preview Active:')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Calculated Preview Intelligence' })).toBeVisible();
+		await expect(page.getByText('80.0%')).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Aggregate Admissions Funnel' })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Enrolled Device Approvals' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: /Security Incidents Preview/ })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Advisory Session Risk Review' })).toBeVisible();
 		await page.getByRole('button', { name: 'Acknowledge', exact: true }).click();
 		await expect(page.getByText("Preview alert marked 'acknowledged'.")).toBeVisible();
@@ -135,6 +138,9 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		await expect(page.getByRole('heading', { name: 'Staff Sign-In & Device Gate' })).toBeVisible();
 		await expect(
 			page.getByRole('heading', { name: 'API Health & UI Usability Metrics' })
+		).toBeVisible();
+		await expect(
+			page.getByRole('heading', { name: 'Simulated Sessions & Device Compliance' })
 		).toBeVisible();
 
 		if (testInfo.project.name === 'desktop-chromium') {

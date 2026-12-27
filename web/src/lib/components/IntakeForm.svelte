@@ -3,6 +3,9 @@
 	import IntakeHairlineMark from '#lib/components/IntakeHairlineMark.svelte';
 	import MaskedContactCard from '#lib/components/MaskedContactCard.svelte';
 	import {
+		DEMO_REFERENCE_DATE,
+		PREVIEW_COUNSELLOR_ID,
+		SYNTHETIC_COURSES,
 		SYNTHETIC_LEADS,
 		SYNTHETIC_TENANT_ID,
 		TEAM_NORTH_ID
@@ -71,15 +74,15 @@
 				id: crypto.randomUUID(),
 				tenant_id: SYNTHETIC_TENANT_ID,
 				team_id: TEAM_NORTH_ID,
-				owner_id: '00000000-0000-0000-2026-000200000004',
+				owner_id: PREVIEW_COUNSELLOR_ID,
 				display_name: nameTrim,
 				programme: progTrim,
 				source,
 				stage: 'new',
 				masked_phone: maskedP,
 				masked_email: maskedE,
-				created_at: new Date().toISOString(),
-				updated_at: new Date().toISOString()
+				created_at: DEMO_REFERENCE_DATE,
+				updated_at: DEMO_REFERENCE_DATE
 			};
 			workspaceUi.addPreviewLead(newLead);
 			createdLead = newLead;
@@ -154,7 +157,18 @@
 				<div class="row-2">
 					<div class="field">
 						<label for="intake-programme">Programme</label>
-						<input id="intake-programme" type="text" bind:value={programme} disabled={submitting} />
+						<input
+							id="intake-programme"
+							type="text"
+							list="intake-course-options"
+							bind:value={programme}
+							disabled={submitting}
+						/>
+						<datalist id="intake-course-options">
+							{#each SYNTHETIC_COURSES as c}
+								<option value={c.name}></option>
+							{/each}
+						</datalist>
 					</div>
 					<div class="field">
 						<label for="intake-source">Lead Source</label>

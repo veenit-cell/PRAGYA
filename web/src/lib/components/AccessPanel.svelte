@@ -9,6 +9,7 @@
 	} from '#lib/api/client.ts';
 	import ConfirmModal from '#lib/components/ConfirmModal.svelte';
 	import StatusState from '#lib/components/StatusState.svelte';
+	import { SYNTHETIC_SESSIONS, formatOwnerLabel } from '#lib/preview/synthetic.ts';
 	import { workspaceUi } from '#lib/stores/workspace.svelte.ts';
 	import type { HealthPayload } from '#lib/types.ts';
 
@@ -234,6 +235,51 @@
 			</dl>
 		</div>
 	</section>
+
+	{#if workspaceUi.previewMode}
+		<section class="card preview-sessions-card" aria-labelledby="preview-sessions-heading">
+			<div class="head-row">
+				<div>
+					<h2 id="preview-sessions-heading">Simulated Sessions &amp; Device Compliance</h2>
+					<p class="muted caption">
+						Preview fixture summary from `demo_master.json`: {workspaceUi.previewDashboardMetrics.approved_devices}
+						of {workspaceUi.previewDashboardMetrics.total_devices} devices approved ({(
+							workspaceUi.previewDashboardMetrics.device_compliance * 100
+						).toFixed(1)}%).
+					</p>
+				</div>
+				<span class="badge badge-warn">Simulated Preview Only</span>
+			</div>
+			<div class="session-table-wrap">
+				<table class="session-table">
+					<thead>
+						<tr>
+							<th>Session</th>
+							<th>Staff</th>
+							<th>Device</th>
+							<th>Masked IP</th>
+							<th>Outcome</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each SYNTHETIC_SESSIONS.slice(0, 8) as s (s.id)}
+							<tr>
+								<td class="mono">{s.id}</td>
+								<td>{formatOwnerLabel(s.user_id)}</td>
+								<td class="mono">{s.device_id}</td>
+								<td class="mono">{s.ip_masked}</td>
+								<td>
+									<span class={['badge', s.outcome === 'authorized' ? 'badge-ok' : 'badge-err']}>
+										{s.outcome}
+									</span>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		</section>
+	{/if}
 </div>
 
 <ConfirmModal
@@ -332,5 +378,41 @@
 		margin-top: 1.15rem;
 		padding-top: 1rem;
 		border-top: 1px solid var(--border);
+	}
+
+	.preview-sessions-card {
+		grid-column: 1 / -1;
+	}
+
+	.session-table-wrap {
+		margin-top: 0.9rem;
+		overflow-x: auto;
+		border: 1px solid var(--border);
+		border-radius: 12px;
+	}
+
+	.session-table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: 13px;
+	}
+
+	.session-table th,
+	.session-table td {
+		text-align: left;
+		padding: 0.6rem 0.75rem;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.session-table th {
+		background: var(--bg);
+		font-size: 12px;
+		color: var(--muted);
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+	}
+
+	.mono {
+		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 	}
 </style>

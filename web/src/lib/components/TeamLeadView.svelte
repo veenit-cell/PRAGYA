@@ -9,7 +9,11 @@
 	import LeadListPanel from '#lib/components/LeadListPanel.svelte';
 	import MaskedContactCard from '#lib/components/MaskedContactCard.svelte';
 	import PipelineBoard from '#lib/components/PipelineBoard.svelte';
-	import { SYNTHETIC_STAFF, scopePreviewLeadsForRole } from '#lib/preview/synthetic.ts';
+	import {
+		SYNTHETIC_STAFF,
+		TEAM_NORTH_ID,
+		scopePreviewLeadsForRole
+	} from '#lib/preview/synthetic.ts';
 	import { workspaceUi } from '#lib/stores/workspace.svelte.ts';
 	import {
 		DEFAULT_CLIENT_PAGE_LIMIT,
@@ -33,19 +37,33 @@
 	let stageFeedback = $state<string | null>(null);
 	let stageError = $state<string | null>(null);
 
-	const teamCounsellors = SYNTHETIC_STAFF.filter((s) => s.role === 'counsellor');
-
-	let stageCounts = $derived(
-		PIPELINE_STAGES.map((stage) => ({
-			label: stage.label,
-			count: leads.filter((l) => l.stage === stage.id).length
-		}))
+	const teamCounsellors = SYNTHETIC_STAFF.filter(
+		(s) => s.role === 'counsellor' && s.team_id === TEAM_NORTH_ID
 	);
 
+	let scopedPreviewAll = $derived(
+		workspaceUi.previewMode
+			? scopePreviewLeadsForRole('team_lead', workspaceUi.allPreviewLeads.filter((l) => l.team_id === TEAM_NORTH_ID))
+			: leads
+	);
+
+	let stageCounts = $derived.by(() => {
+		const source = workspaceUi.previewMode
+			? workspaceUi.allPreviewLeads.filter((l) => l.team_id === TEAM_NORTH_ID)
+			: leads;
+		return PIPELINE_STAGES.map((stage) => ({
+			label: stage.label,
+			count: source.filter((l) => l.stage === stage.id).length
+		}));
+	});
+
 	let stageCountsMap = $derived.by(() => {
+		const source = workspaceUi.previewMode
+			? workspaceUi.allPreviewLeads.filter((l) => l.team_id === TEAM_NORTH_ID)
+			: leads;
 		const map: Partial<Record<LeadStage, number>> = {};
 		for (const s of PIPELINE_STAGES) map[s.id] = 0;
-		for (const l of leads) map[l.stage] = (map[l.stage] ?? 0) + 1;
+		for (const l of source) map[l.stage] = (map[l.stage] ?? 0) + 1;
 		return map;
 	});
 
@@ -53,8 +71,9 @@
 		assignFeedback = null;
 		assignError = null;
 		if (workspaceUi.previewMode) {
-			const all = scopePreviewLeadsForRole('team_lead', workspaceUi.previewCreatedLeads).filter(
-				(l) => !stageFilter || l.stage === stageFilter
+			void scopedPreviewAll;
+			const all = workspaceUi.allPreviewLeads.filter(
+				(l) => l.team_id === TEAM_NORTH_ID && (!stageFilter || l.stage === stageFilter)
 			);
 			totalInScope = all.length;
 			leads = all.slice(offset, offset + DEFAULT_CLIENT_PAGE_LIMIT);
@@ -114,6 +133,7 @@
 				assignError = 'Forbidden: team leads may only assign leads within their own team.';
 				return;
 			}
+			workspaceUi.updatePreviewLeadOwner(selectedLead.id, targetOwnerId);
 			const updated = { ...selectedLead, owner_id: targetOwnerId };
 			selectedLead = updated;
 			leads = leads.map((l) => (l.id === updated.id ? updated : l));
@@ -142,6 +162,7 @@
 		stageFeedback = null;
 		stageError = null;
 		if (workspaceUi.previewMode) {
+			workspaceUi.updatePreviewLeadStage(selectedLead.id, nextStage);
 			const updated = { ...selectedLead, stage: nextStage };
 			selectedLead = updated;
 			leads = leads.map((l) => (l.id === updated.id ? updated : l));

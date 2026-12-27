@@ -12,7 +12,19 @@ import {
 	submitIntake,
 	updateRiskDisposition
 } from '../src/lib/api/client.ts';
-import { formatOwnerLabel, scopePreviewLeadsForRole } from '../src/lib/preview/synthetic.ts';
+import { computePreviewDashboardMetrics } from '../src/lib/preview/metrics.ts';
+import {
+	DEMO_MASTER_BASELINE_METRICS,
+	DEMO_REFERENCE_DATE,
+	SYNTHETIC_DEVICES,
+	SYNTHETIC_INCIDENTS,
+	SYNTHETIC_LEADS,
+	SYNTHETIC_STAFF,
+	SYNTHETIC_TASKS_BY_LEAD,
+	SYNTHETIC_TIMELINE_SEED,
+	formatOwnerLabel,
+	scopePreviewLeadsForRole
+} from '../src/lib/preview/synthetic.ts';
 import { canDispatchChannel, consentForChannel } from '../src/lib/utils/channels.ts';
 import {
 	maskEmailPreview,
@@ -186,14 +198,37 @@ test('validateApiProxyPath allows OpenAPI routes and blocks traversal or unknown
 	assert.equal(unknown.status, 404);
 });
 
-test('scopePreviewLeadsForRole isolates counsellor, team_lead, and manager views', () => {
+test('scopePreviewLeadsForRole isolates counsellor, team_lead, and manager views from demo_master.json', () => {
 	const counsellorLeads = scopePreviewLeadsForRole('counsellor');
 	const teamLeadLeads = scopePreviewLeadsForRole('team_lead');
 	const managerLeads = scopePreviewLeadsForRole('manager');
 
-	assert.equal(counsellorLeads.length, 3);
-	assert.equal(teamLeadLeads.length, 4);
-	assert.equal(managerLeads.length, 5);
-	assert.equal(formatOwnerLabel('00000000-0000-0000-2026-000200000004'), 'Kavya Menon');
+	assert.equal(counsellorLeads.length, 11);
+	assert.equal(teamLeadLeads.length, 27);
+	assert.equal(managerLeads.length, 50);
+	assert.equal(formatOwnerLabel('u1'), 'Aarav Mehta');
 	assert.equal(formatOwnerLabel(null), 'Unassigned');
+});
+
+test('computePreviewDashboardMetrics matches demo_master.json formulas and baseline counts', () => {
+	const computed = computePreviewDashboardMetrics({
+		referenceDate: DEMO_REFERENCE_DATE,
+		leads: SYNTHETIC_LEADS,
+		tasksByLead: SYNTHETIC_TASKS_BY_LEAD,
+		communications: SYNTHETIC_TIMELINE_SEED,
+		devices: SYNTHETIC_DEVICES,
+		incidents: SYNTHETIC_INCIDENTS,
+		staff: SYNTHETIC_STAFF
+	});
+
+	assert.equal(computed.total_leads, DEMO_MASTER_BASELINE_METRICS.total_leads);
+	assert.equal(computed.new_leads_today, DEMO_MASTER_BASELINE_METRICS.new_leads_today);
+	assert.equal(computed.contacted_leads, DEMO_MASTER_BASELINE_METRICS.contacted_leads);
+	assert.equal(computed.pending_follow_ups, DEMO_MASTER_BASELINE_METRICS.pending_follow_ups);
+	assert.equal(computed.overdue_follow_ups, DEMO_MASTER_BASELINE_METRICS.overdue_follow_ups);
+	assert.equal(computed.converted, DEMO_MASTER_BASELINE_METRICS.converted);
+	assert.equal(computed.conversion_rate, DEMO_MASTER_BASELINE_METRICS.conversion_rate);
+	assert.equal(computed.device_compliance, DEMO_MASTER_BASELINE_METRICS.device_compliance);
+	assert.equal(computed.security_alerts_open, DEMO_MASTER_BASELINE_METRICS.security_alerts_open);
+	assert.equal(computed.avg_response_time_hours, DEMO_MASTER_BASELINE_METRICS.avg_response_time_hours);
 });
