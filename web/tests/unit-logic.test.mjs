@@ -24,6 +24,7 @@ import {
 	SYNTHETIC_STAFF,
 	SYNTHETIC_TASKS_BY_LEAD,
 	SYNTHETIC_TIMELINE_SEED,
+	TEAM_NORTH_ID,
 	formatOwnerLabel,
 	scopePreviewLeadsForRole
 } from '../src/lib/preview/synthetic.ts';
@@ -35,6 +36,7 @@ import {
 } from '../src/lib/utils/intake.ts';
 import { resolveAuditLedgerDisplay } from '../src/lib/utils/auditState.ts';
 import { validateApiProxyPath } from '../src/lib/utils/proxy.ts';
+import { eligibleTeamCounsellors } from '../src/lib/utils/teamScope.ts';
 
 test('maskPhonePreview and maskEmailPreview obscure raw identifiers', () => {
 	assert.equal(maskPhonePreview('+91-00000-00188'), '******0188');
@@ -283,7 +285,7 @@ test('P1-008 resolveAuditLedgerDisplay separates access denial, transport/5xx fa
 	assert.equal(managerSource.includes("isAccessDenial(auditError) ? 'denied' : 'empty'"), false);
 });
 
-test('Phase 2 IntakeForm preserves MaskedLead non-disclosure and TeamLeadView scopes counsellors by lead team', () => {
+test('P2-001-UI / P2-002-UI IntakeForm preserves MaskedLead non-disclosure and TeamLeadView prevents cross-team counsellor fallback', () => {
 	const intakePath = path.resolve(
 		import.meta.dirname,
 		'../src/lib/components/IntakeForm.svelte'
@@ -291,10 +293,22 @@ test('Phase 2 IntakeForm preserves MaskedLead non-disclosure and TeamLeadView sc
 	const intakeSource = fs.readFileSync(intakePath, 'utf8');
 	assert.equal(intakeSource.includes('duplicate_review_pending'), false);
 
+	const northCounsellors = eligibleTeamCounsellors(SYNTHETIC_STAFF, TEAM_NORTH_ID);
+	assert.ok(northCounsellors.length >= 1);
+	assert.equal(
+		northCounsellors.every((c) => c.role === 'counsellor' && c.team_id === TEAM_NORTH_ID),
+		true
+	);
+
+	// Unknown or null team must return empty list rather than falling back to cross-team staff
+	assert.deepEqual(eligibleTeamCounsellors(SYNTHETIC_STAFF, '20260001-0000-0000-0000-000000000999'), []);
+	assert.deepEqual(eligibleTeamCounsellors(SYNTHETIC_STAFF, null), []);
+
 	const teamLeadPath = path.resolve(
 		import.meta.dirname,
 		'../src/lib/components/TeamLeadView.svelte'
 	);
 	const teamLeadSource = fs.readFileSync(teamLeadPath, 'utf8');
-	assert.ok(teamLeadSource.includes('selectedLead?.team_id'));
+	assert.ok(teamLeadSource.includes('eligibleTeamCounsellors'));
+	assert.ok(teamLeadSource.includes('No eligible counsellors are available for this lead\'s team.'));
 });

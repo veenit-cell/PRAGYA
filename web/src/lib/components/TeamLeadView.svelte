@@ -21,6 +21,7 @@
 		type LeadStage,
 		type MaskedLead
 	} from '#lib/types.ts';
+	import { eligibleTeamCounsellors } from '#lib/utils/teamScope.ts';
 
 	let leads = $state<MaskedLead[]>([]);
 	let totalInScope = $state(0);
@@ -37,12 +38,7 @@
 	let stageFeedback = $state<string | null>(null);
 	let stageError = $state<string | null>(null);
 
-	const allCounsellors = SYNTHETIC_STAFF.filter((s) => s.role === 'counsellor');
-	let teamCounsellors = $derived.by(() => {
-		if (!selectedLead?.team_id) return allCounsellors;
-		const matching = allCounsellors.filter((s) => s.team_id === selectedLead?.team_id);
-		return matching.length > 0 ? matching : allCounsellors;
-	});
+	let teamCounsellors = $derived(eligibleTeamCounsellors(SYNTHETIC_STAFF, selectedLead?.team_id));
 
 	let scopedPreviewAll = $derived(
 		workspaceUi.previewMode
@@ -281,11 +277,17 @@
 						<div class="field assign-field">
 							<label for="assign-counsellor">Counsellor</label>
 							{#if workspaceUi.previewMode}
-								<select id="assign-counsellor" bind:value={targetOwnerId} disabled={assigning}>
-									{#each teamCounsellors as staff}
-										<option value={staff.id}>{staff.display_name} ({staff.team_name})</option>
-									{/each}
-								</select>
+								{#if teamCounsellors.length === 0}
+									<p class="muted caption" role="status">
+										No eligible counsellors are available for this lead's team.
+									</p>
+								{:else}
+									<select id="assign-counsellor" bind:value={targetOwnerId} disabled={assigning}>
+										{#each teamCounsellors as staff}
+											<option value={staff.id}>{staff.display_name} ({staff.team_name})</option>
+										{/each}
+									</select>
+								{/if}
 							{:else}
 								<input
 									id="assign-counsellor"
@@ -296,7 +298,11 @@
 								/>
 							{/if}
 						</div>
-						<button type="submit" class="btn btn-primary" disabled={assigning}>
+						<button
+							type="submit"
+							class="btn btn-primary"
+							disabled={assigning || (workspaceUi.previewMode && teamCounsellors.length === 0)}
+						>
 							{assigning ? 'Assigning...' : 'Assign Lead'}
 						</button>
 					</form>
