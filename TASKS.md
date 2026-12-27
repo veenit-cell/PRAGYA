@@ -51,3 +51,13 @@ Repeat relevant checks before and after each phase change. Current verdict: **BL
 - [x] Implement and verify same-tenant duplicate review with manager-only clearance on a fresh synthetic database.
 - [x] Prepare and locally test scoped follow-up creation and completion; audit Phase 0 remains blocked, so this is not phase acceptance.
 - [ ] Complete aggregate coverage, frontend acceptance and peer cross-check for Phase 2 after gate approval.
+
+## 2026-12-27 — Canonical Phase 1 backend foundation
+
+- [x] Use dedicated `phase1/backend-foundation` branch based directly on approved `124827d`; preserve both original dirty checkouts and Antigravity files.
+- [x] Verify Docker Engine and fresh API/web builds from the approved revision; run locked Rust tests and disposable PostgreSQL/Caddy/API smoke as builder evidence. Independent Phase 1 acceptance is still required.
+- [x] Pin Linux shell scripts to LF after a Windows CRLF checkout prevented fresh PostgreSQL role initialization.
+- [x] Implement explicit seeded 1,000-lead/10,000-audit-fixture generator with synthetic device and employee links, weighted pipeline stages and 2,000 simulated interactions.
+- [x] Add automated two-fresh-database integrity, privacy, timestamp, relationship and reproducibility checks.
+- [ ] Obtain Codex 2 independent retest of the submitted Phase 1 commit and source-matched outputs.
+- [ ] Complete Antigravity browser-through-Caddy test on the accepted integration revision; only the auditor may accept Phase 1.

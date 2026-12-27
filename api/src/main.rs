@@ -8,7 +8,13 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilte
 use pragya_api::{
     build_router,
     config::AppConfig,
-    crm::{mem_store::MemCrmStore, pg_store::PgCrmStore, seed::seed_postgres, store::CrmRepository},
+    crm::{
+        mem_store::MemCrmStore,
+        pg_store::PgCrmStore,
+        scale_seed::{seed_scale_postgres, ScaleManifest},
+        seed::seed_postgres,
+        store::CrmRepository,
+    },
     vault::VaultCrypto,
     AppState,
 };
@@ -26,12 +32,24 @@ async fn main() {
         return;
     }
 
-    if env::args().nth(1).as_deref() == Some("--seed") {
-        if let Err(message) = seed().await {
-            eprintln!("Deterministic seed failed: {message}");
+    let command = env::args().nth(1);
+    if matches!(command.as_deref(), Some("--seed" | "--seed-scale")) {
+        let scale = command.as_deref() == Some("--seed-scale");
+        if scale && env::var("PRAGYA_SYNTHETIC_DATASET").ok().as_deref() != Some("1") {
+            eprintln!("--seed-scale requires PRAGYA_SYNTHETIC_DATASET=1");
             std::process::exit(1);
         }
-        println!("Deterministic synthetic seed completed");
+        match seed(scale).await {
+            Ok(Some(manifest)) => println!(
+                "{}",
+                serde_json::to_string(&manifest).expect("serializable synthetic manifest")
+            ),
+            Ok(None) => println!("Deterministic synthetic seed completed"),
+            Err(message) => {
+                eprintln!("Deterministic seed failed: {message}");
+                std::process::exit(1);
+            }
+        }
         return;
     }
 
@@ -74,7 +92,12 @@ async fn main() {
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
-        .and_then(|url| PgPoolOptions::new().max_connections(5).connect_lazy(&url).ok());
+        .and_then(|url| {
+            PgPoolOptions::new()
+                .max_connections(5)
+                .connect_lazy(&url)
+                .ok()
+        });
 
     if db.is_some() && vault_db.is_none() {
         eprintln!("A valid VAULT_DATABASE_URL is required with DATABASE_URL");
@@ -107,7 +130,7 @@ async fn main() {
         .expect("serve PRAGYA API");
 }
 
-async fn seed() -> Result<(), String> {
+async fn seed(scale: bool) -> Result<Option<ScaleManifest>, String> {
     let url = env::var("SEED_DATABASE_URL")
         .ok()
         .filter(|value| !value.trim().is_empty())
@@ -119,15 +142,32 @@ async fn seed() -> Result<(), String> {
         .await
         .map_err(|_| "could not connect with SEED_DATABASE_URL".to_string())?;
     let vault = VaultCrypto::new(aead_key, hmac_key, 1);
-    seed_postgres(&pool, &vault)
-        .await
-        .map_err(|_| "check that migrations are applied and the seed role has write access".to_string())
+    if scale {
+        let random_seed = env::var("PRAGYA_SYNTHETIC_SEED")
+            .map_err(|_| "--seed-scale requires PRAGYA_SYNTHETIC_SEED".to_string())?
+            .parse::<u64>()
+            .map_err(|_| "PRAGYA_SYNTHETIC_SEED must be an unsigned integer".to_string())?;
+        seed_scale_postgres(&pool, &vault, random_seed)
+            .await
+            .map(Some)
+            .map_err(|error| format!("synthetic scale database error: {error}"))
+    } else {
+        seed_postgres(&pool, &vault)
+            .await
+            .map(|_| None)
+            .map_err(|_| {
+                "check that migrations are applied and the seed role has write access".to_string()
+            })
+    }
 }
 
 async fn migrate() -> Result<(), Box<dyn std::error::Error>> {
     let url = env::var("MIGRATION_DATABASE_URL")?;
     let directory = env::var("MIGRATIONS_DIR").unwrap_or_else(|_| "../migrations".into());
-    let pool = PgPoolOptions::new().max_connections(2).connect(&url).await?;
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&url)
+        .await?;
     let migrations = sqlx::migrate::Migrator::new(std::path::Path::new(&directory)).await?;
     migrations.run(&pool).await?;
     Ok(())

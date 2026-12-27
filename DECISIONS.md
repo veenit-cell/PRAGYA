@@ -58,3 +58,10 @@
 - Use the existing tenant-scoped tasks table. Authorized staff create a future-dated task on an accessible, assigned lead; the task belongs to the current lead owner. Completion uses the current lead scope, is repeatable after success, and rejects cancelled tasks.
 - Reassignment transfers open task ownership inside the lead update transaction. Completed tasks retain historical ownership. The staff routes remain denied by default outside explicit local development actor mode.
 - The independent Phase 0 audit at `D:/PRAGYA/PRAGYA/PRAGYA_AUDIT_V2/audit/` is BLOCKED. The follow-up slice was prepared before its queue was brought to this session; no further phase advancement or approval is claimed. Audit remediation is tracked in `BUILDER_RESPONSES.md`.
+
+## 2026-12-27 — Phase 1 synthetic foundation fixture
+
+- Keep the approved stack and OpenAPI revision unchanged. Add an explicit synthetic-only `--seed-scale` command to the existing Rust backend rather than a second runtime or a new dependency.
+- Use the existing tenant as the synthetic institution and existing six employee identities. New device rows remain pending and cannot authorize real staff access. Communications and audit-activity rows are labeled simulated fixtures.
+- Derive logical choices from an explicit numeric seed using SHA-256 with domain separation; keep identifiers and logical digests stable. Preserve randomized vault encryption nonces, so ciphertext bytes are intentionally excluded from reproducibility claims.
+- Pin shell scripts to LF via `.gitattributes` because a Windows CRLF checkout broke the PostgreSQL init-role script in a fresh Linux container. Verify against two fresh disposable volumes before seeking auditor acceptance.
