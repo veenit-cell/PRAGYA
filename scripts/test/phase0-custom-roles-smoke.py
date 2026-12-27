@@ -185,6 +185,34 @@ try:
     expect(http('/leads/'+duplicate['id']+'/tasks/'+task['id']+'/complete','POST',headers=headers)[0],404)
     assert not any(t['id']==cancelled['id'] for t in http('/leads/'+lead['id'],headers=headers)[1]['open_tasks'])
     print('PASS cancelled follow-up rejects completion and task IDs stay scoped to their lead',flush=True)
+    tenant_b='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    team_b='cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    manager_b='dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+    counsellor_b='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+    sql(owner,f"""
+BEGIN;
+SET LOCAL app.current_tenant_id = '{tenant_b}';
+INSERT INTO tenants(id,slug,name) VALUES ('{tenant_b}','phase2-secondary','Synthetic Secondary Institution');
+INSERT INTO teams(id,tenant_id,name) VALUES ('{team_b}','{tenant_b}','Synthetic Secondary Team');
+INSERT INTO users(id,tenant_id,team_id,email,display_name,role,password_hash)
+VALUES ('{manager_b}','{tenant_b}',NULL,'manager@secondary.invalid','Synthetic Secondary Manager','manager','disabled'),
+       ('{counsellor_b}','{tenant_b}','{team_b}','counsellor@secondary.invalid','Synthetic Secondary Counsellor','counsellor','disabled');
+COMMIT;
+""")
+    code,second=http('/intake','POST',dict(payload,tenant_slug='phase2-secondary',email='second@example.invalid'))
+    expect(code,201)
+    expect(second['tenant_id'],tenant_b)
+    expect(second['owner_id'],counsellor_b)
+    headers_b={'x-pragya-dev-tenant':tenant_b,'x-pragya-dev-user':manager_b,'x-pragya-dev-role':'manager'}
+    expect(http('/leads/'+second['id'],headers=headers)[0],404)
+    expect(http('/leads/'+lead['id'],headers=headers_b)[0],404)
+    expect(http('/leads/'+second['id']+'/stage','PATCH',{'stage':'contacted'},headers)[0],404)
+    expect(http('/leads/'+second['id']+'/tasks','POST',{'title':'Cross-tenant denied','due_at':due},headers)[0],404)
+    expect(http('/leads/'+second['id']+'/assign','POST',{'owner_id':other},headers_b)[0],400)
+    expect(sql(owner,"SELECT owner_id FROM leads WHERE id='"+second['id']+"';"),counsellor_b)
+    expect(http('/leads',headers=headers_b)[1]['total_in_scope'],1)
+    expect(http('/leads/'+second['id']+'/stage','PATCH',{'stage':'contacted'},headers_b)[0],200)
+    print('PASS two populated synthetic tenants isolate list, detail, stage, task and assignment operations',flush=True)
 finally:
     if app and app.poll() is None: app.terminate(); app.wait(timeout=10)
     if server and server.poll() is None:
