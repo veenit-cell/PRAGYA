@@ -1,28 +1,25 @@
-# PRAGYA three-minute demonstration script
+# PRAGYA three-minute production demonstration
 
-**Recording state:** Script prepared; no video has been recorded. Final capture must use the preserved production URLs, not a temporary preview: frontend `https://pragya-web-seven.vercel.app/`, backend `https://pragya-api.vercel.app/`. Record only after the integrated API is healthy and the live workflow has passed. Use synthetic data, record locally for owner review, and do not publish without the owner's action. Independent audit status is PENDING.
+Production URLs: https://pragya-web-seven.vercel.app/ and https://pragya-api.vercel.app/. The private screen recording at .local/secrets/PRAGYA-production-demo.webm is 3:12.32, 1280x720, 25 fps, video-only. Codex 2 verified the file metadata but did not create or inspect the screen contents. Owner content review is pending; do not publish until that review is complete. Independent audit remains PENDING.
 
-## Timed walkthrough
+## Walkthrough
 
-| Time | Screen | Demonstration |
+| Time | Screen | Demonstration and disclosure |
 |---|---|---|
-| 0:00–0:20 | Intro | Explain the admissions workflow problem: contact data is copied across fragmented tools. PRAGYA keeps staff views masked and puts communication history with the lead. |
-| 0:20–0:55 | `/intake`, then counsellor dashboard | Submit a synthetic enquiry. Show input clearing, masked receipt, allocation and a pipeline stage update, only if these are passing against the live API at recording time. |
-| 0:55–1:30 | Lead timeline | Show one lead's seven channel choices, timeline filters and status labels. State clearly that call, WhatsApp and SMS are simulated; no provider delivery occurs. Web chat is local, walk-in is a manual entry, and email/video remain sandbox workflows. |
-| 1:30–2:05 | `/access`, then `/manager` | Show verified staff session and manager audit view. Demonstrate denial for an unregistered device or wrong network only if that specific live test passed. Never imply the browser enforces the boundary. |
-| 2:05–2:30 | Manager risk panel | Show operational risk events only if the integrated telemetry-to-risk workflow has passed on this release. Otherwise label the panel unavailable; state that Rust/Python rules parity passed CI while live telemetry-to-risk production remains unverified. Synthetic evaluation remains offline evidence; include the selected fallback's held-out recall of 0.40 only with its synthetic-only limitation. |
-| 2:30–3:00 | Cost and limitations | Present the lower-bound Vercel/Neon estimate in [`COST_ANALYSIS.md`](../../COST_ANALYSIS.md), state that the actual account bills remain unknown, and disclose simulated/local channel behavior, any still-unverified AI integration, screenshot/manual transcription risk, and pending independent verification. |
+| 0:00–0:20 | Intro | Frame the admissions privacy problem and identify the running production URLs. State that the demo uses synthetic records. |
+| 0:20–0:55 | Intake and counsellor workspace | Show the public intake and masked confirmation, then open a synthetic lead. Do not show raw identifiers. The live public intake tests reported 2/2 pass. |
+| 0:55–1:30 | Lead timeline | Show the timeline and the consent-authorized simulated walk-in event. Explain that a no-consent action returned 403. The API action is recorded as simulated_sent; no provider message is sent. Other channels are simulated, local, sandbox or manual as labeled. |
+| 1:30–2:05 | Access and manager | Show real manager session, masked CRM, analytics and audit view. Only state network/device denial results that were tested and reported; do not imply browser UI enforces server controls. |
+| 2:05–2:30 | Advisory risk panel | Show a live rules-only risk event only after it is present in the deployed manager view. Explain the 80-view synthetic window and event/audit/deduplication checks. State that inference is advisory, not calibrated and never scores students. |
+| 2:30–3:00 | Cost and limitations | Present the estimated INR per-seat values in COST_ANALYSIS.md; say actual account invoices are unknown. Disclose simulation boundaries, incomplete exhaustive security review and pending independent audit. |
 
-## Q&A
+## Verified live evidence for narration
 
-- **Can staff copy full student contacts?** Staff UI/API surfaces masked contacts. Screenshots and manual transcription remain possible; masking is not a complete exfiltration defense.
-- **Are all channels live?** No. Channel badges distinguish simulated, local, sandbox and manual workflows. No carrier delivery claim is made.
-- **Does AI score students or punish staff?** No. The optional model evaluates synthetic staff-session anomaly scenarios; it does not score students or make disciplinary/access decisions. Live telemetry integration must be described as pending until verified.
-- **What is independently accepted?** State exactly what the current release tested. Independent audit remains pending until the auditor records a result.
+- Production health and readiness: HTTP 200, database connected.
+- Authenticated manager CRM browser test: 1/1 passed; included masked lead detail, analytics, timeline read, task create/complete, logout and Access rendering.
+- Live risk test: 1/1 passed in 27.8 minutes; authenticated 80-view telemetry, advisory explanation, audit linkage, dedupe and cross-tenant absence.
+- Consent-authorized walk-in action: HTTP 202, explicitly simulated, replayed with same ID and visible in timeline.
+- Rust/Python parity is verified separately; synthetic offline metrics are not production model performance.
+- Independent audit: PENDING.
 
-## Before recording
-
-1. Verify the preserved production API `/health` and `/ready` are HTTP 200 and the production website returns HTTP 200. Keep the existing Vercel project names, domains, Neon database and environment configuration; retain the prior production deployment for rollback.
-2. Verify both synthetic manager accounts on the configured approved device/network; prepare a flagged closed telemetry window using the live test's authenticated read workflow.
-3. Run real database-backed browser flows and the telemetry dedupe/audit/tenant-isolation test; save the release commit and actual test report.
-4. Remove any workflow from the walkthrough that did not pass. Keep the recording local for owner review.
+The existing WebM has no narration audio and still requires owner review. Do not represent it as independently approved or publish it without the owner's approval.

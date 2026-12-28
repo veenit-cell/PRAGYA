@@ -98,3 +98,11 @@
 - Keep the Rust/Python parity result attached to exact commit `ddcbad9818e4f6fd4e622bf9717eb067adf6d362` and CI run `52183769933`. The evidence establishes rules parity and locked Linux dependency resolution only; it is not backend runtime, security or production model validation.
 - Live integration fixtures use only explicitly authorized synthetic tenants and reserved example contact values. Tests may append synthetic leads, tasks, views and risk events in the configured Neon database; they do not delete existing data. Do not run while production health is failing or without confirmed synthetic credentials.
 - Cost sheet uses a dated public-price lower-bound estimate because the existing account plans/invoices are unavailable. It does not authorize an upgrade or represent actual project spend.
+## 2026-12-28 — Final production verification decisions
+
+- Keep the existing Vercel projects, original public URLs and Neon database. Codex 2 did not create a Vercel project, change domains, or deploy a follow-up revision.
+- Production action requests remain consent-gated. A 403 for a synthetic lead with no walk_in consent is correct; only the separate synthetic intake with explicit walk_in consent was used for the 202 simulated action/replay test.
+- Treat wire fields is_simulated and redacted_summary as the backend contract. The frontend client normalizes these to the UI's simulated/summary names; do not alter backend consent validation to satisfy the UI.
+- Do not call synthetic-only rules output calibrated production AI. Live telemetry-to-advisory-event, audit linkage, dedupe and tenant isolation passed the production test; independent security audit remains PENDING.
+- The integrated production frontend is revision 7f4a8d1 per Codex 1's handoff. Frontend commit 3153a94 improves live/pending/preview risk status and passes local checks, but remains unpromoted because the current Vercel CLI session is expired. Keep the working release and its rollback available until authorized deployment access is restored.
+- The 3:12 silent WebM is a private recording artifact; owner must review its contents before submission or publication.
