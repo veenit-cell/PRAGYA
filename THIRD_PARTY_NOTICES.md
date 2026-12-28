@@ -42,3 +42,14 @@ Inventory each dependency with exact version, license, source URL and required n
 | `scipy` | `1.18.1` | BSD-3-Clause | https://pypi.org/project/scipy/ |
 | `scikit-learn` | `1.10.0` | BSD-3-Clause | https://pypi.org/project/scikit-learn/ |
 | `joblib` | `1.6.0` | BSD-3-Clause | https://pypi.org/project/joblib/ |
+
+### 2026-12-28 frontend and ML additions
+
+| Package | Pinned version | License seen in installed package metadata | Source |
+|---|---|---|---|
+| `@sveltejs/adapter-vercel` | `7.0.5` | MIT | https://www.npmjs.com/package/@sveltejs/adapter-vercel |
+| `cloudpickle` | `3.1.3` | BSD-3-Clause | https://pypi.org/project/cloudpickle/ |
+| `narwhals` | `2.31.0` | MIT | https://pypi.org/project/narwhals/ |
+| `threadpoolctl` | `3.8.0` | BSD-3-Clause | https://pypi.org/project/threadpoolctl/ |
+
+The NumPy wheel advertises `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0`. The SciPy wheel includes bundled OpenBLAS/LAPACK notices in its metadata. Preserve wheel license files with distributions; a complete transitive notice audit for the whole application is still open.

@@ -5,6 +5,13 @@ pub mod config;
 pub mod crm;
 pub mod error;
 pub mod policy;
+pub mod risk_rules;
+#[path = "risk/inference.rs"]
+pub mod risk_inference;
+#[path = "risk/store.rs"]
+pub mod risk_store;
+#[path = "risk/telemetry.rs"]
+pub mod risk_telemetry;
 pub mod routes;
 pub mod vault;
 
@@ -22,8 +29,12 @@ use crate::crm::store::CrmRepository;
 #[derive(Clone)]
 pub struct AppState {
     pub db: Option<PgPool>,
+    pub vault_db: Option<PgPool>,
+    pub audit_db: Option<PgPool>,
     pub crm: Arc<dyn CrmRepository>,
     pub allow_dev_actor_headers: bool,
+    pub session_signing_key: [u8; 32],
+    pub ml_hmac_key: Option<[u8; 32]>,
 }
 
 /// Constructs the Axum application router for PRAGYA CRM.
@@ -31,11 +42,28 @@ pub struct AppState {
 pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(routes::health::health_check))
+        .route("/ready", get(routes::health::readiness_check))
+        .route("/auth/login", post(routes::auth::login))
+        .route("/auth/logout", post(routes::auth::logout))
+        .route("/auth/me", get(routes::auth::current_session))
         .route("/intake", post(routes::leads::create_intake))
         .route("/leads", get(routes::leads::list_leads))
+        .route("/counsellors", get(routes::leads::list_counsellors))
+        .route("/manager/analytics", get(routes::leads::manager_analytics))
+        .route("/manager/audit", get(routes::manager::list_audit))
+        .route("/manager/risk", get(routes::manager::list_risk))
+        .route("/manager/risk/{id}", patch(routes::manager::update_risk_disposition))
         .route("/leads/{id}", get(routes::leads::get_lead))
+        .route("/leads/{id}/timeline", get(routes::leads::get_timeline))
+        .route("/leads/{id}/actions", post(routes::leads::queue_channel_action))
         .route("/leads/{id}/stage", patch(routes::leads::update_lead_stage))
         .route("/leads/{id}/assign", post(routes::leads::assign_lead))
+        .route("/leads/{id}/tasks", post(routes::leads::create_task))
+        .route("/leads/{id}/tasks/{task_id}/complete", post(routes::leads::complete_task))
+        .route(
+            "/leads/{id}/duplicate-review",
+            post(routes::leads::clear_duplicate_review),
+        )
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
@@ -65,8 +93,12 @@ mod tests {
         let vault = VaultCrypto::new([0x31; 32], [0x42; 32], 1);
         AppState {
             db: None,
+            vault_db: None,
+            audit_db: None,
             crm: Arc::new(MemCrmStore::new_seeded(vault)),
             allow_dev_actor_headers,
+            session_signing_key: [0x53; 32],
+            ml_hmac_key: None,
         }
     }
 
@@ -95,6 +127,18 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body["status"], "ok");
+    }
+
+    #[tokio::test]
+    async fn readiness_requires_a_database() {
+        let response = build_router(test_state(false))
+            .oneshot(Request::builder().uri("/ready").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let (status, body) = json_body(response).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["status"], "not_ready");
+        assert_eq!(body["database"], "not_configured");
     }
 
     #[tokio::test]
@@ -153,6 +197,42 @@ mod tests {
         let serialized = body.to_string();
         assert!(!serialized.contains("00987"));
         assert!(!serialized.contains("naina.test@example.edu"));
+    }
+
+    #[tokio::test]
+    async fn follow_up_tasks_follow_lead_scope_and_completion() {
+        use crate::crm::models::{CreateTaskRequest, IntakeRequest};
+        use crate::policy::{ActorContext, Role};
+        use chrono::{Duration, Utc};
+
+        let state = test_state(true);
+        let lead = state.crm.intake_lead(IntakeRequest {
+            tenant_slug: None,
+            display_name: "Synthetic Follow Up".to_string(),
+            programme: "Sample".to_string(),
+            source: "test".to_string(),
+            phone: None,
+            email: Some("followup.synthetic@example.org".to_string()),
+            team_id: None,
+            consent_channels: vec![],
+        }).await.unwrap();
+        let manager = ActorContext {
+            tenant_id: TENANT_ID, user_id: MANAGER_ID, team_id: None, role: Role::Manager,
+            session_id: None, device_ip_fingerprint: None,
+        };
+        let task = state.crm.create_task(&manager, lead.id, CreateTaskRequest {
+            title: " Call back ".to_string(),
+            due_at: Utc::now() + Duration::days(1),
+        }).await.unwrap();
+        assert_eq!(task.title, "Call back");
+        assert_eq!(state.crm.get_lead(&manager, lead.id).await.unwrap().open_tasks.len(), 1);
+        let outsider = ActorContext {
+            tenant_id: uuid::Uuid::new_v4(), ..manager.clone()
+        };
+        assert!(matches!(state.crm.complete_task(&outsider, lead.id, task.id).await, Err(crate::error::ApiError::NotFound)));
+        state.crm.complete_task(&manager, lead.id, task.id).await.unwrap();
+        state.crm.complete_task(&manager, lead.id, task.id).await.unwrap();
+        assert!(state.crm.get_lead(&manager, lead.id).await.unwrap().open_tasks.is_empty());
     }
 
     #[tokio::test]

@@ -1,22 +1,30 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import {
 		ApiClientError,
 		assignLeadOwner,
+		fetchCounsellors,
 		fetchLeads,
 		updateLeadStage
-	} from '$lib/api/client';
-	import LeadListPanel from '$lib/components/LeadListPanel.svelte';
-	import MaskedContactCard from '$lib/components/MaskedContactCard.svelte';
-	import PipelineBoard from '$lib/components/PipelineBoard.svelte';
-	import { SYNTHETIC_STAFF, scopePreviewLeadsForRole } from '$lib/preview/synthetic';
-	import { workspaceUi } from '$lib/stores/workspace.svelte';
+	} from '#lib/api/client.ts';
+	import LeadListPanel from '#lib/components/LeadListPanel.svelte';
+	import MaskedContactCard from '#lib/components/MaskedContactCard.svelte';
+	import PipelineBoard from '#lib/components/PipelineBoard.svelte';
+	import {
+		SYNTHETIC_STAFF,
+		TEAM_NORTH_ID,
+		scopePreviewLeadsForRole
+	} from '#lib/preview/synthetic.ts';
+	import { workspaceUi } from '#lib/stores/workspace.svelte.ts';
 	import {
 		DEFAULT_CLIENT_PAGE_LIMIT,
 		PIPELINE_STAGES,
 		type LeadStage,
-		type MaskedLead
-	} from '$lib/types';
+		type MaskedLead,
+		type CounsellorSummary
+	} from '#lib/types.ts';
+	import { eligibleTeamCounsellors } from '#lib/utils/teamScope.ts';
+	const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 	let leads = $state<MaskedLead[]>([]);
 	let totalInScope = $state(0);
@@ -32,22 +40,83 @@
 	let assignError = $state<string | null>(null);
 	let stageFeedback = $state<string | null>(null);
 	let stageError = $state<string | null>(null);
+	let liveCounsellors = $state<CounsellorSummary[]>([]);
+	let directoryLoaded = $state(false);
+	let directoryLoading = $state(false);
+	let directoryError = $state<string | null>(null);
 
-	const teamCounsellors = SYNTHETIC_STAFF.filter((s) => s.role === 'counsellor');
-
-	let stageCounts = $derived(
-		PIPELINE_STAGES.map((stage) => ({
-			label: stage.label,
-			count: leads.filter((l) => l.stage === stage.id).length
-		}))
+	let teamCounsellors = $derived(eligibleTeamCounsellors(SYNTHETIC_STAFF, selectedLead?.team_id));
+	let visibleOwnerIds = $derived(
+		[...new Set(leads.filter((lead) => lead.team_id === selectedLead?.team_id && lead.owner_id).map((lead) => lead.owner_id as string))]
 	);
+	let eligibleLiveCounsellors = $derived(
+		liveCounsellors.filter((staff) => staff.team_id === selectedLead?.team_id)
+	);
+
+	async function loadDirectory() {
+		if (workspaceUi.previewMode || directoryLoading) return;
+		directoryLoading = true;
+		directoryError = null;
+		try {
+			const result = await fetchCounsellors();
+			liveCounsellors = result.items;
+			directoryLoaded = true;
+			const eligible = result.items.filter((staff) => staff.team_id === selectedLead?.team_id);
+			if (selectedLead && !eligible.some((staff) => staff.id === targetOwnerId)) {
+				targetOwnerId = eligible[0]?.id ?? '';
+			}
+		} catch (err) {
+			directoryLoaded = false;
+			liveCounsellors = [];
+			directoryError = err instanceof ApiClientError
+				? `Counsellor directory unavailable (HTTP ${err.status}). Enter a known UUID; the server validates team membership.`
+				: 'Counsellor directory unavailable. Enter a known UUID; the server validates team membership.';
+		} finally {
+			directoryLoading = false;
+		}
+	}
+
+	let scopedPreviewAll = $derived(
+		workspaceUi.previewMode
+			? scopePreviewLeadsForRole('team_lead', workspaceUi.allPreviewLeads.filter((l) => l.team_id === TEAM_NORTH_ID))
+			: leads
+	);
+
+	let teamWorkload = $derived.by(() => {
+		if (!workspaceUi.previewMode) return [];
+		const teamIds = new Set(teamCounsellors.map((c) => c.id));
+		return workspaceUi.previewDashboardMetrics.counsellor_performance.filter((row) =>
+			teamIds.has(row.user_id)
+		);
+	});
+
+	let stageCounts = $derived.by(() => {
+		const source = workspaceUi.previewMode
+			? workspaceUi.allPreviewLeads.filter((l) => l.team_id === TEAM_NORTH_ID)
+			: leads;
+		return PIPELINE_STAGES.map((stage) => ({
+			label: stage.label,
+			count: source.filter((l) => l.stage === stage.id).length
+		}));
+	});
+
+	let stageCountsMap = $derived.by(() => {
+		const source = workspaceUi.previewMode
+			? workspaceUi.allPreviewLeads.filter((l) => l.team_id === TEAM_NORTH_ID)
+			: leads;
+		const map: Partial<Record<LeadStage, number>> = {};
+		for (const s of PIPELINE_STAGES) map[s.id] = 0;
+		for (const l of source) map[l.stage] = (map[l.stage] ?? 0) + 1;
+		return map;
+	});
 
 	async function loadTeamLeads() {
 		assignFeedback = null;
 		assignError = null;
 		if (workspaceUi.previewMode) {
-			const all = scopePreviewLeadsForRole('team_lead').filter(
-				(l) => !stageFilter || l.stage === stageFilter
+			void scopedPreviewAll;
+			const all = workspaceUi.allPreviewLeads.filter(
+				(l) => l.team_id === TEAM_NORTH_ID && (!stageFilter || l.stage === stageFilter)
 			);
 			totalInScope = all.length;
 			leads = all.slice(offset, offset + DEFAULT_CLIENT_PAGE_LIMIT);
@@ -61,6 +130,7 @@
 			return;
 		}
 
+		if (!directoryLoaded) void loadDirectory();
 		loadingList = true;
 		listError = null;
 		try {
@@ -73,15 +143,20 @@
 			totalInScope = res.total_in_scope;
 			if (res.items[0] && !res.items.some((l) => l.id === selectedLead?.id)) {
 				selectedLead = res.items[0];
-				targetOwnerId = res.items[0].owner_id ?? '';
+				targetOwnerId = !directoryLoaded
+					? res.items[0].owner_id ?? ''
+					: liveCounsellors.find((staff) => staff.id === res.items[0].owner_id)?.id ??
+						liveCounsellors.find((staff) => staff.team_id === res.items[0].team_id)?.id ?? '';
 			} else if (res.items.length === 0) {
 				selectedLead = null;
 			}
 		} catch (err) {
-			listError =
-				err instanceof ApiClientError
-					? `HTTP ${err.status}: ${err.message}`
-					: 'Unable to load team queue from backend API.';
+			if (err instanceof ApiClientError) {
+				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
+				listError = `HTTP ${err.status}: ${err.message}`;
+			} else {
+				listError = 'Unable to load team queue from backend API.';
+			}
 			leads = [];
 			totalInScope = 0;
 			selectedLead = null;
@@ -96,6 +171,10 @@
 			assignError = 'Select or enter a target counsellor UUID.';
 			return;
 		}
+		if (!workspaceUi.previewMode && !UUID_PATTERN.test(targetOwnerId.trim())) {
+			assignError = 'Enter a valid counsellor UUID.';
+			return;
+		}
 		assignFeedback = null;
 		assignError = null;
 
@@ -105,10 +184,13 @@
 				assignError = 'Forbidden: team leads may only assign leads within their own team.';
 				return;
 			}
+			workspaceUi.updatePreviewLeadOwner(selectedLead.id, targetOwnerId);
 			const updated = { ...selectedLead, owner_id: targetOwnerId };
 			selectedLead = updated;
 			leads = leads.map((l) => (l.id === updated.id ? updated : l));
-			assignFeedback = `Preview lead assigned to ${targetStaff?.display_name ?? targetOwnerId}.`;
+			const label = targetStaff?.display_name ?? targetOwnerId;
+			assignFeedback = `Preview lead assigned to ${label}.`;
+			workspaceUi.addToast('ok', `Lead assigned to ${label}.`);
 			return;
 		}
 
@@ -133,6 +215,7 @@
 		stageFeedback = null;
 		stageError = null;
 		if (workspaceUi.previewMode) {
+			workspaceUi.updatePreviewLeadStage(selectedLead.id, nextStage);
 			const updated = { ...selectedLead, stage: nextStage };
 			selectedLead = updated;
 			leads = leads.map((l) => (l.id === updated.id ? updated : l));
@@ -154,11 +237,9 @@
 
 	$effect(() => {
 		workspaceUi.previewMode;
-		loadTeamLeads();
-	});
-
-	onMount(() => {
-		loadTeamLeads();
+		untrack(() => {
+			loadTeamLeads();
+		});
 	});
 </script>
 
@@ -171,7 +252,7 @@
 			</div>
 			<button type="button" class="btn btn-secondary" onclick={loadTeamLeads}>Refresh Queue</button>
 		</div>
-		<div class="stage-counts">
+			<div class="stage-counts">
 			{#each stageCounts as item}
 				<div class="count-chip">
 					<span class="muted">{item.label}</span>
@@ -179,6 +260,25 @@
 				</div>
 			{/each}
 		</div>
+
+		{#if workspaceUi.previewMode && teamWorkload.length > 0}
+			<div class="workload-block">
+				<div class="workload-head">
+					<span class="small-muted">Team Counsellor Workload (from active `demo_master.json` queue)</span>
+					<span class="badge">Simulated Team Metrics</span>
+				</div>
+				<div class="workload-grid">
+					{#each teamWorkload as member (member.user_id)}
+						<div class="workload-chip">
+							<strong>{member.name}</strong>
+							<span class="small-muted">
+								{member.assigned} assigned · {member.converted} enrolled · {member.pending_tasks} open tasks
+							</span>
+						</div>
+					{/each}
+				</div>
+			</div>
+		{/if}
 	</section>
 
 	<div class="workspace-grid">
@@ -191,9 +291,13 @@
 			{offset}
 			loading={loadingList}
 			errorMessage={listError}
+			onRetry={loadTeamLeads}
 			onSelectLead={(lead) => {
 				selectedLead = lead;
-				targetOwnerId = lead.owner_id ?? '';
+				targetOwnerId = workspaceUi.previewMode || !directoryLoaded
+					? lead.owner_id ?? ''
+					: liveCounsellors.find((staff) => staff.id === lead.owner_id)?.id ??
+						liveCounsellors.find((staff) => staff.team_id === lead.team_id)?.id ?? '';
 				assignFeedback = null;
 				assignError = null;
 			}}
@@ -220,22 +324,53 @@
 						<div class="field assign-field">
 							<label for="assign-counsellor">Counsellor</label>
 							{#if workspaceUi.previewMode}
+								{#if teamCounsellors.length === 0}
+									<p class="muted caption" role="status">
+										No eligible counsellors are available for this lead's team.
+									</p>
+								{:else}
+									<select id="assign-counsellor" bind:value={targetOwnerId} disabled={assigning}>
+										{#each teamCounsellors as staff}
+											<option value={staff.id}>{staff.display_name} ({staff.team_name})</option>
+										{/each}
+									</select>
+								{/if}
+							{:else if directoryLoaded && eligibleLiveCounsellors.length > 0}
 								<select id="assign-counsellor" bind:value={targetOwnerId} disabled={assigning}>
-									{#each teamCounsellors as staff}
-										<option value={staff.id}>{staff.display_name} ({staff.team_name})</option>
+									<option value="">Select an active counsellor</option>
+									{#each eligibleLiveCounsellors as staff}
+										<option value={staff.id}>{staff.display_name}</option>
 									{/each}
 								</select>
+							{:else if directoryLoaded}
+								<p class="muted caption" role="status">No active counsellors are available for this lead's team.</p>
+							{:else if directoryLoading}
+								<p class="muted caption" role="status">Loading active counsellors...</p>
 							{:else}
 								<input
 									id="assign-counsellor"
 									type="text"
 									bind:value={targetOwnerId}
 									placeholder="Target counsellor UUID"
+									list="visible-team-owners"
 									disabled={assigning}
 								/>
+								<datalist id="visible-team-owners">
+									{#each visibleOwnerIds as ownerId}
+										<option value={ownerId}></option>
+									{/each}
+								</datalist>
+								<p class="muted caption" role="status">{directoryError ?? 'Active counsellor directory is not yet available.'}</p>
+								<p class="muted caption">Suggestions are owners on this loaded page.</p>
 							{/if}
 						</div>
-						<button type="submit" class="btn btn-primary" disabled={assigning}>
+						<button
+							type="submit"
+							class="btn btn-primary"
+							disabled={assigning || (workspaceUi.previewMode
+								? teamCounsellors.length === 0
+								: directoryLoaded ? eligibleLiveCounsellors.length === 0 : directoryLoading)}
+						>
 							{assigning ? 'Assigning...' : 'Assign Lead'}
 						</button>
 					</form>
@@ -253,6 +388,7 @@
 				<PipelineBoard
 					currentStage={selectedLead.stage}
 					actorRole="team_lead"
+					stageCounts={stageCountsMap}
 					statusMessage={stageFeedback}
 					errorMessage={stageError}
 					onUpdateStage={handleStageUpdate}
@@ -305,18 +441,52 @@
 	}
 
 	.count-chip {
-		background: var(--surface-subtle);
+		background: var(--bg);
 		border: 1px solid var(--border);
-		border-radius: 8px;
-		padding: 0.55rem 0.7rem;
+		border-radius: 12px;
+		padding: 0.65rem 0.75rem;
 		display: flex;
 		flex-direction: column;
-		gap: 0.15rem;
-		font-size: 0.78rem;
+		gap: 0.2rem;
+		font-size: 12px;
 	}
 
 	.count-chip strong {
-		font-size: 1.1rem;
+		font-size: 20px;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.workload-block {
+		margin-top: 0.9rem;
+		padding-top: 0.85rem;
+		border-top: 1px solid var(--border);
+	}
+
+	.workload-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		margin-bottom: 0.55rem;
+		flex-wrap: wrap;
+	}
+
+	.workload-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+		gap: 0.55rem;
+	}
+
+	.workload-chip {
+		background: var(--bg);
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		padding: 0.6rem 0.75rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+		font-size: 13px;
 	}
 
 	.workspace-grid {

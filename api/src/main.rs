@@ -8,7 +8,13 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilte
 use pragya_api::{
     build_router,
     config::AppConfig,
-    crm::{mem_store::MemCrmStore, pg_store::PgCrmStore, seed::seed_postgres, store::CrmRepository},
+    crm::{
+        mem_store::MemCrmStore,
+        pg_store::PgCrmStore,
+        scale_seed::{seed_scale_postgres, ScaleManifest},
+        seed::{seed_postgres, verify_demo_database_before_seed},
+        store::CrmRepository,
+    },
     vault::VaultCrypto,
     AppState,
 };
@@ -16,6 +22,44 @@ use pragya_api::{
 #[tokio::main]
 async fn main() {
     let _ = dotenvy::dotenv();
+
+    if env::args().nth(1).as_deref() == Some("--migrate") {
+        if migrate().await.is_err() {
+            eprintln!("Migration failed. Check the migration database URL, permissions, and migration files.");
+            std::process::exit(1);
+        }
+        println!("Database migrations applied");
+        return;
+    }
+
+    let command = env::args().nth(1);
+    if matches!(
+        command.as_deref(),
+        Some("--seed" | "--seed-demo" | "--seed-scale")
+    ) {
+        let scale = command.as_deref() == Some("--seed-scale");
+        let demo = command.as_deref() == Some("--seed-demo");
+        if scale && env::var("PRAGYA_SYNTHETIC_DATASET").ok().as_deref() != Some("1") {
+            eprintln!("--seed-scale requires PRAGYA_SYNTHETIC_DATASET=1");
+            std::process::exit(1);
+        }
+        if demo && env::var("PRAGYA_DATASET_PURPOSE").ok().as_deref() != Some("demo") {
+            eprintln!("--seed-demo requires PRAGYA_DATASET_PURPOSE=demo");
+            std::process::exit(1);
+        }
+        match seed(scale, demo).await {
+            Ok(Some(manifest)) => println!(
+                "{}",
+                serde_json::to_string(&manifest).expect("serializable synthetic manifest")
+            ),
+            Ok(None) => println!("Deterministic synthetic seed completed"),
+            Err(message) => {
+                eprintln!("Deterministic seed failed: {message}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
 
     tracing_subscriber::registry()
         .with(
@@ -41,9 +85,9 @@ async fn main() {
                 info!("Configured lazy PostgreSQL CRM connection pool");
                 Some(pool)
             }
-            Err(err) => {
-                warn!("Failed to configure PostgreSQL CRM pool: {err}");
-                None
+            Err(_) => {
+                eprintln!("Invalid DATABASE_URL");
+                std::process::exit(1);
             }
         },
         None => {
@@ -56,23 +100,31 @@ async fn main() {
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
-        .and_then(|url| PgPoolOptions::new().max_connections(5).connect_lazy(&url).ok());
+        .and_then(|url| {
+            PgPoolOptions::new()
+                .max_connections(5)
+                .connect_lazy(&url)
+                .ok()
+        });
 
-    if env::args().any(|a| a == "--seed") {
-        let Some(pool) = db.as_ref() else {
-            eprintln!("--seed requires DATABASE_URL to be configured");
-            std::process::exit(1);
-        };
-        if let Err(err) = seed_postgres(pool, &vault_crypto).await {
-            eprintln!("Deterministic seed failed: {err}");
-            std::process::exit(1);
-        }
-        info!("Deterministic synthetic seed completed");
-        return;
+    let audit_db = env::var("AUDIT_DATABASE_URL")
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .and_then(|url| {
+            PgPoolOptions::new()
+                .max_connections(5)
+                .connect_lazy(&url)
+                .ok()
+        });
+
+    if db.is_some() && vault_db.is_none() {
+        eprintln!("A valid VAULT_DATABASE_URL is required with DATABASE_URL");
+        std::process::exit(1);
     }
 
     let crm: Arc<dyn CrmRepository> = match db.clone() {
-        Some(pool) => Arc::new(PgCrmStore::new(pool, vault_db, vault_crypto)),
+        Some(pool) => Arc::new(PgCrmStore::new(pool, vault_db.clone(), vault_crypto)),
         None => Arc::new(MemCrmStore::new_seeded(vault_crypto)),
     };
 
@@ -82,8 +134,12 @@ async fn main() {
 
     let app = build_router(AppState {
         db,
+        vault_db,
+        audit_db,
         crm,
         allow_dev_actor_headers: cfg.allow_dev_actor_headers,
+        session_signing_key: cfg.session_signing_key,
+        ml_hmac_key: cfg.ml_hmac_key,
     });
     let listener = TcpListener::bind(addr)
         .await
@@ -95,6 +151,65 @@ async fn main() {
         .with_graceful_shutdown(shutdown_signal())
         .await
         .expect("serve PRAGYA API");
+}
+
+async fn seed(scale: bool, demo: bool) -> Result<Option<ScaleManifest>, String> {
+    let url = env::var("SEED_DATABASE_URL")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| "--seed requires SEED_DATABASE_URL".to_string())?;
+    let (aead_key, hmac_key) = AppConfig::persistent_vault_keys()?;
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&url)
+        .await
+        .map_err(|_| "could not connect with SEED_DATABASE_URL".to_string())?;
+    let database_name: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&pool)
+        .await
+        .map_err(|_| "could not identify seed database".to_string())?;
+    if demo && database_name != "pragya_demo" {
+        return Err("--seed-demo requires the separate pragya_demo database".to_string());
+    }
+    if scale && database_name == "pragya_demo" {
+        return Err("--seed-scale cannot target the demo database".to_string());
+    }
+    if !demo && !scale && database_name == "pragya_demo" {
+        return Err("use --seed-demo for the separate demo database".to_string());
+    }
+    let vault = VaultCrypto::new(aead_key, hmac_key, 1);
+    if demo {
+        verify_demo_database_before_seed(&pool, &vault).await?;
+    }
+    if scale {
+        let random_seed = env::var("PRAGYA_SYNTHETIC_SEED")
+            .map_err(|_| "--seed-scale requires PRAGYA_SYNTHETIC_SEED".to_string())?
+            .parse::<u64>()
+            .map_err(|_| "PRAGYA_SYNTHETIC_SEED must be an unsigned integer".to_string())?;
+        seed_scale_postgres(&pool, &vault, random_seed)
+            .await
+            .map(Some)
+            .map_err(|error| format!("synthetic scale database error: {error}"))
+    } else {
+        seed_postgres(&pool, &vault)
+            .await
+            .map(|_| None)
+            .map_err(|_| {
+                "check that migrations are applied and the seed role has write access".to_string()
+            })
+    }
+}
+
+async fn migrate() -> Result<(), Box<dyn std::error::Error>> {
+    let url = env::var("MIGRATION_DATABASE_URL")?;
+    let directory = env::var("MIGRATIONS_DIR").unwrap_or_else(|_| "../migrations".into());
+    let pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&url)
+        .await?;
+    let migrations = sqlx::migrate::Migrator::new(std::path::Path::new(&directory)).await?;
+    migrations.run(&pool).await?;
+    Ok(())
 }
 
 async fn shutdown_signal() {

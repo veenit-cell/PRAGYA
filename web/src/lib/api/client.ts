@@ -9,8 +9,14 @@ import {
 	type MaskedLead,
 	type TimelineInteraction,
 	type AuditEvent,
-	type RiskEvent
-} from '$lib/types';
+	type RiskDispositionUpdateValue,
+	type RiskEvaluationSummary,
+	type RiskEvent,
+	type TaskSummary,
+	type StaffSessionResponse,
+	type CounsellorSummary,
+	type ManagerAnalyticsResponse
+} from '#lib/types.ts';
 
 export class ApiClientError extends Error {
 	status: number;
@@ -23,28 +29,52 @@ export class ApiClientError extends Error {
 	}
 }
 
+function readCsrfCookie(): string | null {
+	if (typeof document === 'undefined') return null;
+	for (const part of document.cookie.split(';')) {
+		const [k, v] = part.trim().split('=');
+		if (k === 'pragya_csrf' && v) return decodeURIComponent(v);
+	}
+	return null;
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+	const method = (init?.method ?? 'GET').toUpperCase();
+	const isMutating = method !== 'GET' && method !== 'HEAD';
+	const csrf = isMutating ? readCsrfCookie() : null;
+
 	const res = await fetch(url, {
 		...init,
+		credentials: 'same-origin',
 		headers: {
 			'content-type': 'application/json',
+			...(csrf ? { 'x-csrf-token': csrf } : {}),
 			...(init?.headers ?? {})
 		}
 	});
 
+	const rawText = await res.text();
 	let payload: Record<string, unknown> = {};
-	try {
-		payload = (await res.json()) as Record<string, unknown>;
-	} catch {
-		payload = {};
+	if (rawText) {
+		try {
+			const parsed = JSON.parse(rawText);
+			if (parsed && typeof parsed === 'object') {
+				payload = parsed as Record<string, unknown>;
+			}
+		} catch {
+			// Framework-level rejections (e.g. Axum 400/422) may return text/plain
+			payload = {};
+		}
 	}
 
 	if (!res.ok) {
 		const code = typeof payload.error === 'string' ? payload.error : `http_${res.status}`;
+		const plainTextFallback =
+			rawText && typeof payload.message !== 'string' ? rawText.trim().slice(0, 240) : '';
 		const message =
 			typeof payload.message === 'string'
 				? payload.message
-				: `Request failed with HTTP ${res.status}`;
+				: plainTextFallback || `Request failed with HTTP ${res.status}`;
 		throw new ApiClientError(res.status, code, message);
 	}
 
@@ -57,11 +87,43 @@ export async function fetchHealth(): Promise<{ ok: boolean; status: number; data
 	return { ok: res.ok, status: res.status, data };
 }
 
-export async function loginStaff(email: string, password: string): Promise<Record<string, unknown>> {
-	return requestJson('/api/auth/login', {
+export async function fetchReadiness(): Promise<{
+	ok: boolean;
+	status: number;
+	data: HealthPayload;
+}> {
+	const res = await fetch('/api/ready');
+	const data = (await res.json()) as HealthPayload;
+	return { ok: res.ok, status: res.status, data };
+}
+
+export async function fetchCurrentSession(): Promise<StaffSessionResponse> {
+	return requestJson<StaffSessionResponse>('/api/auth/me');
+}
+
+export async function loginStaff(
+	tenantSlug: string,
+	email: string,
+	password: string,
+	deviceToken: string
+): Promise<StaffSessionResponse> {
+	return requestJson<StaffSessionResponse>('/api/auth/login', {
 		method: 'POST',
-		body: JSON.stringify({ email, password })
+		body: JSON.stringify({ tenant_slug: tenantSlug, email, password, device_token: deviceToken })
 	});
+}
+
+export async function fetchCounsellors(teamId?: string): Promise<{ items: CounsellorSummary[] }> {
+	const query = teamId ? `?team_id=${encodeURIComponent(teamId)}` : '';
+	return requestJson<{ items: CounsellorSummary[] }>(`/api/counsellors${query}`);
+}
+
+export async function fetchManagerAnalytics(): Promise<ManagerAnalyticsResponse> {
+	return requestJson<ManagerAnalyticsResponse>('/api/manager/analytics');
+}
+
+export async function logoutStaff(): Promise<void> {
+	await requestJson('/api/auth/logout', { method: 'POST', body: '{}' });
 }
 
 export interface IntakePayload {
@@ -118,10 +180,66 @@ export async function assignLeadOwner(leadId: string, ownerId: string): Promise<
 	});
 }
 
+export async function createLeadTask(
+	leadId: string,
+	payload: { title: string; due_at: string }
+): Promise<TaskSummary> {
+	return requestJson<TaskSummary>(`/api/leads/${encodeURIComponent(leadId)}/tasks`, {
+		method: 'POST',
+		body: JSON.stringify(payload)
+	});
+}
+
+export async function completeLeadTask(leadId: string, taskId: string): Promise<void> {
+	await requestJson<Record<string, never>>(
+		`/api/leads/${encodeURIComponent(leadId)}/tasks/${encodeURIComponent(taskId)}/complete`,
+		{
+			method: 'POST',
+			body: '{}'
+		}
+	);
+}
+
+export async function clearDuplicateReview(leadId: string): Promise<void> {
+	await requestJson<Record<string, never>>(
+		`/api/leads/${encodeURIComponent(leadId)}/duplicate-review`,
+		{
+			method: 'POST',
+			body: '{}'
+		}
+	);
+}
+
 export async function fetchLeadTimeline(leadId: string): Promise<{ items: TimelineInteraction[] }> {
-	return requestJson<{ items: TimelineInteraction[] }>(
+	const response = await requestJson<{ items: WireTimelineInteraction[] }>(
 		`/api/leads/${encodeURIComponent(leadId)}/timeline`
 	);
+	return { items: response.items.map((item) => normalizeTimelineInteraction(item, leadId)) };
+}
+
+type WireTimelineInteraction = TimelineInteraction | {
+	id: string;
+	channel: Channel;
+	direction: TimelineInteraction['direction'];
+	status: TimelineInteraction['status'];
+	simulated: boolean;
+	summary: string;
+	created_at: string;
+};
+
+function normalizeTimelineInteraction(item: WireTimelineInteraction, leadId: string): TimelineInteraction {
+	if ('is_simulated' in item) return item;
+	return {
+		id: item.id,
+		lead_id: leadId,
+		channel: item.channel,
+		direction: item.direction,
+		status: item.status,
+		is_simulated: item.simulated,
+		redacted_summary: item.summary,
+		provider_ref: null,
+		created_at: item.created_at
+	};
 }
 
 export async function dispatchChannelAction(
@@ -132,10 +250,11 @@ export async function dispatchChannelAction(
 		idempotency_key: string;
 	}
 ): Promise<TimelineInteraction> {
-	return requestJson<TimelineInteraction>(`/api/leads/${encodeURIComponent(leadId)}/actions`, {
+	const item = await requestJson<WireTimelineInteraction>(`/api/leads/${encodeURIComponent(leadId)}/actions`, {
 		method: 'POST',
 		body: JSON.stringify(payload)
 	});
+	return normalizeTimelineInteraction(item, leadId);
 }
 
 export async function fetchManagerAudit(limit = 20): Promise<{ items: AuditEvent[] }> {
@@ -143,6 +262,21 @@ export async function fetchManagerAudit(limit = 20): Promise<{ items: AuditEvent
 	return requestJson<{ items: AuditEvent[] }>(`/api/manager/audit?limit=${bounded}`);
 }
 
-export async function fetchManagerRisk(): Promise<{ items: RiskEvent[] }> {
-	return requestJson<{ items: RiskEvent[] }>('/api/manager/risk');
+export async function fetchManagerRisk(): Promise<{
+	items: RiskEvent[];
+	evaluation?: RiskEvaluationSummary | null;
+}> {
+	return requestJson<{ items: RiskEvent[]; evaluation?: RiskEvaluationSummary | null }>(
+		'/api/manager/risk'
+	);
+}
+
+export async function updateRiskDisposition(
+	riskId: string,
+	disposition: RiskDispositionUpdateValue
+): Promise<RiskEvent> {
+	return requestJson<RiskEvent>(`/api/manager/risk/${encodeURIComponent(riskId)}`, {
+		method: 'PATCH',
+		body: JSON.stringify({ disposition })
+	});
 }

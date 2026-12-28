@@ -1,23 +1,36 @@
 :root {
-	--bg: #f4f6f9;
-	--surface: #ffffff;
-	--surface-subtle: #f8fafc;
-	--border: #d8e0ea;
-	--border-strong: #b6c2d2;
-	--text: #16202a;
-	--text-muted: #4b5563;
-	--accent: #1d4ed8;
-	--accent-hover: #1e40af;
-	--accent-soft: #eff6ff;
-	--ok: #15803d;
-	--ok-soft: #dcfce7;
-	--warn: #92400e;
-	--warn-soft: #fef3c7;
-	--err: #b91c1c;
-	--err-soft: #fee2e2;
-	--radius: 10px;
-	--shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+	--primary: #6366F1;
+	--primary-hover: #4F46E5;
+	--primary-soft: #EEF2FF;
+	--primary-ink: #4338CA;
+	--accent: #06B6D4;
+	--accent-soft: #ECFEFF;
+	--accent-ink: #0E7490;
+	--bg: #F8FAFC;
+	--card: #FFFFFF;
+	--surface: #FFFFFF;
+	--surface-subtle: #F8FAFC;
+	--sidebar: #0F172A;
+	--sidebar-text: #CBD5E1;
+	--text: #0F172A;
+	--text-muted: #64748B;
+	--muted: #64748B;
+	--border: #E2E8F0;
+	--border-strong: #CBD5E1;
+	--success: #22C55E;
+	--ok: #166534;
+	--ok-soft: #DCFCE7;
+	--warning: #F59E0B;
+	--warn: #92400E;
+	--warn-soft: #FEF3C7;
+	--danger: #EF4444;
+	--err: #B91C1C;
+	--err-soft: #FEE2E2;
+	--radius: 16px;
+	--shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+	--shadow-md: 0 8px 20px rgba(15, 23, 42, 0.08);
 	font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	font-size: 14px;
 	color: var(--text);
 	background: var(--bg);
 }
@@ -29,11 +42,22 @@
 body {
 	margin: 0;
 	min-height: 100vh;
-	line-height: 1.45;
+	font-size: 14px;
+	line-height: 1.5;
+	background: var(--bg);
+	color: var(--text);
+}
+
+h1 {
+	font-size: 24px;
+	font-weight: 600;
+	line-height: 1.25;
+	letter-spacing: -0.02em;
+	color: var(--text);
 }
 
 a {
-	color: var(--accent);
+	color: var(--primary-ink);
 }
 
 a:focus-visible,
@@ -41,7 +65,7 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-	outline: 2px solid var(--accent);
+	outline: 2px solid var(--primary-hover);
 	outline-offset: 2px;
 }
 
@@ -58,7 +82,7 @@ textarea:focus-visible {
 }
 
 .card {
-	background: var(--surface);
+	background: var(--card);
 	border: 1px solid var(--border);
 	border-radius: var(--radius);
 	box-shadow: var(--shadow-sm);
@@ -70,75 +94,93 @@ textarea:focus-visible {
 	align-items: center;
 	justify-content: center;
 	gap: 0.4rem;
+	min-height: 40px;
 	font: inherit;
-	font-size: 0.875rem;
+	font-size: 14px;
 	font-weight: 600;
-	border-radius: 7px;
-	padding: 0.5rem 0.9rem;
+	border-radius: 12px;
+	padding: 0 1rem;
 	cursor: pointer;
+	text-decoration: none;
 	border: 1px solid transparent;
-	transition: background-color 0.15s ease, border-color 0.15s ease;
+	transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .btn:disabled {
-	opacity: 0.6;
+	opacity: 0.58;
 	cursor: not-allowed;
 }
 
 .btn-primary {
-	background: var(--accent);
-	color: #ffffff;
+	background: var(--primary);
+	color: #FFFFFF;
 }
 
 .btn-primary:hover:not(:disabled) {
-	background: var(--accent-hover);
+	background: var(--primary-hover);
 }
 
 .btn-secondary {
-	background: var(--surface);
+	background: var(--card);
 	color: var(--text);
-	border-color: var(--border-strong);
+	border-color: var(--border);
 }
 
 .btn-secondary:hover:not(:disabled) {
-	background: var(--surface-subtle);
+	background: var(--bg);
+	border-color: var(--border-strong);
+}
+
+.btn-danger {
+	background: var(--err);
+	color: #FFFFFF;
+}
+
+.btn-danger:hover:not(:disabled) {
+	background: #991B1B;
 }
 
 .badge {
 	display: inline-flex;
 	align-items: center;
 	gap: 0.3rem;
-	font-size: 0.75rem;
+	font-size: 12px;
 	font-weight: 600;
-	padding: 0.18rem 0.55rem;
+	padding: 0.2rem 0.6rem;
 	border-radius: 999px;
-	background: var(--surface-subtle);
-	color: var(--text-muted);
+	background: var(--bg);
+	color: var(--muted);
 	border: 1px solid var(--border);
 }
 
 .badge-ok {
 	background: var(--ok-soft);
 	color: var(--ok);
-	border-color: #bbf7d0;
+	border-color: #BBF7D0;
 }
 
 .badge-warn {
 	background: var(--warn-soft);
 	color: var(--warn);
-	border-color: #fde68a;
+	border-color: #FDE68A;
 }
 
 .badge-err {
 	background: var(--err-soft);
 	color: var(--err);
-	border-color: #fecaca;
+	border-color: #FECACA;
 }
 
 .badge-accent {
+	background: var(--primary-soft);
+	color: var(--primary-ink);
+	border-color: #C7D2FE;
+}
+
+.badge-cyan {
 	background: var(--accent-soft);
-	color: var(--accent);
-	border-color: #bfdbfe;
+	color: var(--accent-ink);
+	border-color: #A5F3FC;
 }
 
 .field {
@@ -148,7 +190,7 @@ textarea:focus-visible {
 }
 
 .field label {
-	font-size: 0.8125rem;
+	font-size: 13px;
 	font-weight: 600;
 	color: var(--text);
 }
@@ -157,41 +199,62 @@ textarea:focus-visible {
 .field select,
 .field textarea {
 	font: inherit;
-	font-size: 0.875rem;
-	padding: 0.5rem 0.65rem;
-	border-radius: 7px;
-	border: 1px solid var(--border-strong);
-	background: var(--surface);
+	font-size: 14px;
+	min-height: 40px;
+	padding: 0.5rem 0.75rem;
+	border-radius: 10px;
+	border: 1px solid var(--border);
+	background: var(--card);
 	color: var(--text);
+	transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.muted {
-	color: var(--text-muted);
+.field textarea {
+	min-height: 76px;
+}
+
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+	outline: none;
+	border-color: var(--primary);
+	box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+}
+
+.muted,
+.small-muted {
+	color: var(--muted);
+	font-size: 12px;
+}
+
+.mono {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-variant-numeric: tabular-nums;
 }
 
 .alert {
-	border-radius: 8px;
-	padding: 0.75rem 0.9rem;
-	font-size: 0.875rem;
+	border-radius: 12px;
+	padding: 0.75rem 0.95rem;
+	font-size: 14px;
 	border: 1px solid var(--border);
-	background: var(--surface-subtle);
+	background: var(--card);
 }
 
 .alert-warn {
 	background: var(--warn-soft);
-	border-color: #fde68a;
+	border-color: #FDE68A;
 	color: var(--warn);
 }
 
 .alert-err {
 	background: var(--err-soft);
-	border-color: #fecaca;
+	border-color: #FECACA;
 	color: var(--err);
 }
 
 .alert-ok {
 	background: var(--ok-soft);
-	border-color: #bbf7d0;
+	border-color: #BBF7D0;
 	color: var(--ok);
 }
 

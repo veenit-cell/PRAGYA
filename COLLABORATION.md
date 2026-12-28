@@ -1,3 +1,8 @@
+<!-- PRAGYA APPROVED BASELINE P0-ARCH-1 P0-SEQ-1 -->
+> The project lead approved [P0-ARCH-1](PRAGYA_AUDIT_V2/audit/ARCHITECTURE_DECISIONS.md) and [P0-SEQ-1](PRAGYA_AUDIT_V2/audit/CANONICAL_BUILD_SEQUENCE.md), with ten recorded conditions. Those two files are the authoritative architecture and phase sequence. Conflicting phase, ownership or optional-scope statements below are historical and superseded. All twelve official EduCRM requirements remain mandatory.
+>
+> Phase 0 remains BLOCKED pending mandatory independent evidence. No later phase is approved. Final runtime verification requires fresh builds of current source. Optional AI follows independent dataset, privacy, database-integrity and reproducibility validation. Local-only channel demonstrations must be labeled simulations. Material architecture deviations require lead approval. See the [active task queue](PRAGYA_AUDIT_V2/audit/TASK_QUEUE.md).
+
 # Antigravity + Codex Collaboration Protocol
 
 This repository follows [AGENTS.md](AGENTS.md): **never let two agents edit the same files concurrently.** Work is divided across disjoint directories and phases, with mandatory cross-checking logged in [REVIEWS.md](REVIEWS.md).

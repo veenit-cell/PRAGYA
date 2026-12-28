@@ -1,5 +1,5 @@
 # Source this file in PowerShell before running local installs, builds, or tests
-# so caches, toolchains, and temp files stay inside D:\PRAGYA\PRAGYA\.local instead of C:.
+# so caches, toolchains, and temp files stay inside this checkout's .local on D:.
 # Usage: . .\scripts\use-d-drive.ps1
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path

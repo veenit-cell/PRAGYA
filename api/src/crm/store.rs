@@ -4,8 +4,9 @@ use uuid::Uuid;
 
 use crate::{
     crm::models::{
-        AssignLeadRequest, IntakeRequest, LeadDetailResponse, LeadStage, LeadsListResponse,
-        LeadsQuery, MaskedLead, UpdateStageRequest,
+        AssignLeadRequest, CounsellorsListResponse, CounsellorsQuery, CreateTaskRequest,
+        IntakeRequest, LeadDetailResponse, LeadStage, LeadsListResponse, LeadsQuery,
+        ManagerAnalyticsResponse, MaskedLead, TaskSummary, UpdateStageRequest,
     },
     error::ApiError,
     policy::ActorContext,
@@ -24,11 +25,42 @@ pub trait CrmRepository: Send + Sync {
         query: LeadsQuery,
     ) -> BoxFuture<'a, Result<LeadsListResponse, ApiError>>;
 
+    fn list_counsellors<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        query: CounsellorsQuery,
+    ) -> BoxFuture<'a, Result<CounsellorsListResponse, ApiError>>;
+
+    fn manager_analytics<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+    ) -> BoxFuture<'a, Result<ManagerAnalyticsResponse, ApiError>>;
+
     fn get_lead<'a>(
         &'a self,
         actor: &'a ActorContext,
         lead_id: Uuid,
     ) -> BoxFuture<'a, Result<LeadDetailResponse, ApiError>>;
+
+    fn clear_duplicate_review<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        lead_id: Uuid,
+    ) -> BoxFuture<'a, Result<(), ApiError>>;
+
+    fn create_task<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        lead_id: Uuid,
+        req: CreateTaskRequest,
+    ) -> BoxFuture<'a, Result<TaskSummary, ApiError>>;
+
+    fn complete_task<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        lead_id: Uuid,
+        task_id: Uuid,
+    ) -> BoxFuture<'a, Result<(), ApiError>>;
 
     fn update_stage<'a>(
         &'a self,

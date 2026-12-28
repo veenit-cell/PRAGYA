@@ -1,5 +1,14 @@
 # Skill & Capability Register
 
+## Codex Phase 1
+
+| Skill or capability | Source | Use and result |
+|---|---|---|
+| gstack `autoplan`, `plan-eng-review`, `review` | `D:/SDG HACKATHON/gstack` v1.91.2.0 | Consulted planning, scope and review guidance for the existing workspace and Phase 1 diff. Git Bash could parse the startup script. Full workflows were deferred because startup may write persistent gstack state. |
+| gstack `qa-only`, `investigate`, `cso`, `ship` | Same checkout | Discovered. Live browser QA, formal security audit and release workflows are outside the checks performed here. The Windows CSO launcher was absent from the inspected checkout. |
+| PDF | Codex PDF skill 26.1221.11919 | Read the skill and extracted the original one-page case's text locally using its embedded character maps. The host had no Poppler or PDF Python package. |
+| Rust, PostgreSQL and contract testing | Cargo and Docker checks, Node and Python already present | No dedicated Rust or direct PostgreSQL skill was found in the installed skill catalog. Cargo and Docker remain unavailable. Node and Python provided local static and fixture checks. |
+
 Maintained per [`PRAGYA_MASTER_BUILD.md`](../PRAGYA_MASTER_BUILD.md) §0. Records actual installed skills and capabilities inspected on 2026-12-26 without invoking unrelated skills or guessing slash commands.
 
 ## Discovered Installed Skills & Capabilities (Antigravity Session)

@@ -5,15 +5,20 @@ use uuid::Uuid;
 use crate::{
     crm::{
         models::{
-            AssignLeadRequest, IntakeRequest, LeadDetailResponse, LeadStage, LeadsListResponse,
-            LeadsQuery, MaskedLead, TaskSummary, UpdateStageRequest,
+            AssignLeadRequest, CounsellorSummary, CounsellorsListResponse, CounsellorsQuery,
+            CreateTaskRequest, IntakeRequest, LeadDetailResponse, LeadStage, LeadsListResponse,
+            LeadsQuery, ManagerAnalyticsResponse, MaskedLead, StageCount, TaskSummary,
+            UpdateStageRequest,
         },
         pipeline::validate_stage_transition,
         seed::TENANT_SLUG,
         store::{pick_least_loaded_counsellor, BoxFuture, CrmRepository},
     },
     error::ApiError,
-    policy::{can_access_lead, can_assign_lead, validate_pagination, ActorContext, Role},
+    policy::{
+        can_access_lead, can_assign_lead, counsellor_list_team, require_duplicate_reviewer,
+        require_manager, validate_pagination, ActorContext, Role,
+    },
     vault::VaultCrypto,
 };
 
@@ -68,6 +73,7 @@ struct UserScopeRow {
     tenant_id: Uuid,
     team_id: Option<Uuid>,
     active: bool,
+    role: String,
 }
 
 #[derive(FromRow)]
@@ -166,6 +172,13 @@ impl CrmRepository for PgCrmStore {
                 .await
                 .map_err(|_| ApiError::DatabaseUnavailable)?;
 
+            // Same-tenant intake transactions make allocation and matching decisions in order.
+            sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 20261227))")
+                .bind(tenant_id.to_string())
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+
             let counsellor_rows: Vec<CounsellorLoadRow> = sqlx::query_as(
                 "SELECT u.id, u.team_id,
                         COUNT(l.id) FILTER (WHERE l.stage NOT IN ('enrolled', 'closed_lost')) AS open_count
@@ -226,28 +239,32 @@ impl CrmRepository for PgCrmStore {
                 .map_err(|_| ApiError::DatabaseUnavailable)?;
             }
 
-            tx.commit().await.map_err(|_| ApiError::DatabaseUnavailable)?;
-
-            // Store encrypted + masked PII via vault pool
             let sealed = self
                 .vault
                 .seal_contact(tenant_id, lead_id, req.phone.as_deref(), req.email.as_deref())
                 .map_err(|e| ApiError::Validation(e.to_string()))?;
-            let tokens_json = serde_json::to_value(&sealed.match_tokens).map_err(|_| ApiError::Config)?;
+            let duplicate_review_pending: bool =
+                sqlx::query_scalar("SELECT public.intake_contact_matches($1, $2)")
+                    .bind(tenant_id)
+                    .bind(&sealed.match_tokens)
+                    .fetch_one(&mut *tx)
+                    .await
+                    .map_err(|_| ApiError::DatabaseUnavailable)?;
+            if duplicate_review_pending {
+                sqlx::query("UPDATE leads SET duplicate_review_pending = true WHERE id = $1 AND tenant_id = $2")
+                    .bind(lead_id)
+                    .bind(tenant_id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|_| ApiError::DatabaseUnavailable)?;
+            }
 
-            let mut vtx = self
-                .vault_pool
-                .begin()
-                .await
-                .map_err(|_| ApiError::DatabaseUnavailable)?;
-            sqlx::query("SELECT set_config('app.current_tenant_id', $1, true)")
-                .bind(tenant_id.to_string())
-                .execute(&mut *vtx)
-                .await
-                .map_err(|_| ApiError::DatabaseUnavailable)?;
+            let tokens_json =
+                serde_json::to_value(&sealed.match_tokens).map_err(|_| ApiError::Config)?;
+
+            // The vault-owned function can insert this contact inside the CRM transaction.
             sqlx::query(
-                "INSERT INTO student_pii (lead_id, tenant_id, encrypted_phone, phone_nonce, masked_phone, encrypted_email, email_nonce, masked_email, match_tokens, key_version, created_at, updated_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)",
+                "SELECT public.store_intake_contact($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
             )
             .bind(lead_id)
             .bind(tenant_id)
@@ -260,10 +277,11 @@ impl CrmRepository for PgCrmStore {
             .bind(tokens_json)
             .bind(sealed.key_version)
             .bind(now)
-            .execute(&mut *vtx)
+            .execute(&mut *tx)
             .await
             .map_err(|_| ApiError::DatabaseUnavailable)?;
-            vtx.commit().await.map_err(|_| ApiError::DatabaseUnavailable)?;
+
+            tx.commit().await.map_err(|_| ApiError::DatabaseUnavailable)?;
 
             Self::map_lead(row, Some((sealed.masked_phone, sealed.masked_email)))
         })
@@ -416,6 +434,117 @@ impl CrmRepository for PgCrmStore {
         })
     }
 
+    fn list_counsellors<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        query: CounsellorsQuery,
+    ) -> BoxFuture<'a, Result<CounsellorsListResponse, ApiError>> {
+        Box::pin(async move {
+            let team_id = counsellor_list_team(actor, query.team_id)?;
+            let mut tx = self
+                .crm_pool
+                .begin()
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+            sqlx::query("SELECT set_config('app.current_tenant_id', $1, true)")
+                .bind(actor.tenant_id.to_string())
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+
+            let rows: Vec<(Uuid, String, Option<Uuid>)> = sqlx::query_as(
+                "SELECT id, display_name, team_id
+                 FROM users
+                 WHERE tenant_id = $1 AND role = 'counsellor' AND active = true
+                   AND ($2::uuid IS NULL OR team_id = $2)
+                 ORDER BY display_name ASC, id ASC
+                 LIMIT 50",
+            )
+            .bind(actor.tenant_id)
+            .bind(team_id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|_| ApiError::DatabaseUnavailable)?;
+            tx.commit()
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+
+            Ok(CounsellorsListResponse {
+                items: rows
+                    .into_iter()
+                    .map(|(id, display_name, team_id)| CounsellorSummary {
+                        id,
+                        display_name,
+                        team_id,
+                    })
+                    .collect(),
+            })
+        })
+    }
+
+    fn manager_analytics<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+    ) -> BoxFuture<'a, Result<ManagerAnalyticsResponse, ApiError>> {
+        Box::pin(async move {
+            require_manager(actor)?;
+            let mut tx = self
+                .crm_pool
+                .begin()
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+            sqlx::query("SELECT set_config('app.current_tenant_id', $1, true)")
+                .bind(actor.tenant_id.to_string())
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+
+            let total_leads: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM leads WHERE tenant_id = $1",
+            )
+            .bind(actor.tenant_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|_| ApiError::DatabaseUnavailable)?;
+            let rows: Vec<(String, i64)> = sqlx::query_as(
+                "SELECT stage, COUNT(*)::bigint
+                 FROM leads WHERE tenant_id = $1 GROUP BY stage",
+            )
+            .bind(actor.tenant_id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|_| ApiError::DatabaseUnavailable)?;
+            tx.commit()
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+
+            let mut counts = std::collections::HashMap::new();
+            for (raw_stage, count) in rows {
+                let stage = LeadStage::parse(&raw_stage).ok_or(ApiError::Config)?;
+                counts.insert(stage, count);
+            }
+            let stages = [
+                LeadStage::New,
+                LeadStage::Contacted,
+                LeadStage::Qualified,
+                LeadStage::CounsellingScheduled,
+                LeadStage::ApplicationStarted,
+                LeadStage::Enrolled,
+                LeadStage::ClosedLost,
+            ];
+            Ok(ManagerAnalyticsResponse {
+                total_leads,
+                stage_counts: stages
+                    .into_iter()
+                    .map(|stage| StageCount {
+                        stage,
+                        count: counts.get(&stage).copied().unwrap_or(0),
+                    })
+                    .collect(),
+            })
+        })
+    }
+
     fn get_lead<'a>(
         &'a self,
         actor: &'a ActorContext,
@@ -445,6 +574,18 @@ impl CrmRepository for PgCrmStore {
 
             can_access_lead(actor, row.tenant_id, row.team_id, row.owner_id)?;
 
+            let duplicate_review_pending = if actor.role == Role::Manager {
+                Some(
+                    sqlx::query_scalar::<_, bool>("SELECT duplicate_review_pending FROM leads WHERE id = $1")
+                        .bind(lead_id)
+                        .fetch_one(&mut *tx)
+                        .await
+                        .map_err(|_| ApiError::DatabaseUnavailable)?,
+                )
+            } else {
+                None
+            };
+
             let task_rows: Vec<TaskRow> = sqlx::query_as(
                 "SELECT id, title, status, due_at
                  FROM tasks
@@ -472,7 +613,162 @@ impl CrmRepository for PgCrmStore {
                 })
                 .collect();
 
-            Ok(LeadDetailResponse { lead, open_tasks })
+            Ok(LeadDetailResponse {
+                lead,
+                open_tasks,
+                duplicate_review_pending,
+            })
+        })
+    }
+
+    fn clear_duplicate_review<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        lead_id: Uuid,
+    ) -> BoxFuture<'a, Result<(), ApiError>> {
+        Box::pin(async move {
+            require_duplicate_reviewer(actor)?;
+            let mut tx = self
+                .crm_pool
+                .begin()
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+            sqlx::query("SELECT set_config('app.current_tenant_id', $1, true)")
+                .bind(actor.tenant_id.to_string())
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+
+            let result = sqlx::query(
+                "UPDATE leads SET duplicate_review_pending = false WHERE id = $1 AND tenant_id = $2",
+            )
+            .bind(lead_id)
+            .bind(actor.tenant_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| ApiError::DatabaseUnavailable)?;
+            if result.rows_affected() == 0 {
+                return Err(ApiError::NotFound);
+            }
+            tx.commit().await.map_err(|_| ApiError::DatabaseUnavailable)
+        })
+    }
+
+    fn create_task<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        lead_id: Uuid,
+        req: CreateTaskRequest,
+    ) -> BoxFuture<'a, Result<TaskSummary, ApiError>> {
+        Box::pin(async move {
+            req.validate()?;
+            let mut tx = self
+                .crm_pool
+                .begin()
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+            sqlx::query("SELECT set_config('app.current_tenant_id', $1, true)")
+                .bind(actor.tenant_id.to_string())
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+
+            let lead: LeadRow = sqlx::query_as(
+                "SELECT id, tenant_id, team_id, owner_id, display_name, programme, source, stage, created_at, updated_at
+                 FROM leads WHERE id = $1 FOR UPDATE",
+            )
+            .bind(lead_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|_| ApiError::DatabaseUnavailable)?
+            .ok_or(ApiError::NotFound)?;
+            can_access_lead(actor, lead.tenant_id, lead.team_id, lead.owner_id)?;
+            let owner_id = lead.owner_id.ok_or_else(|| {
+                ApiError::Validation("lead must have an owner before scheduling a task".to_string())
+            })?;
+
+            let row: TaskRow = sqlx::query_as(
+                "INSERT INTO tasks (tenant_id, lead_id, owner_id, title, due_at, status)
+                 VALUES ($1, $2, $3, $4, $5, 'open')
+                 RETURNING id, title, status, due_at",
+            )
+            .bind(actor.tenant_id)
+            .bind(lead_id)
+            .bind(owner_id)
+            .bind(req.title.trim())
+            .bind(req.due_at)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|_| ApiError::DatabaseUnavailable)?;
+            tx.commit().await.map_err(|_| ApiError::DatabaseUnavailable)?;
+
+            Ok(TaskSummary {
+                id: row.id,
+                title: row.title,
+                status: row.status,
+                due_at: row.due_at,
+            })
+        })
+    }
+
+    fn complete_task<'a>(
+        &'a self,
+        actor: &'a ActorContext,
+        lead_id: Uuid,
+        task_id: Uuid,
+    ) -> BoxFuture<'a, Result<(), ApiError>> {
+        Box::pin(async move {
+            let mut tx = self
+                .crm_pool
+                .begin()
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+            sqlx::query("SELECT set_config('app.current_tenant_id', $1, true)")
+                .bind(actor.tenant_id.to_string())
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| ApiError::DatabaseUnavailable)?;
+
+            let lead: LeadRow = sqlx::query_as(
+                "SELECT id, tenant_id, team_id, owner_id, display_name, programme, source, stage, created_at, updated_at
+                 FROM leads WHERE id = $1 FOR UPDATE",
+            )
+            .bind(lead_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|_| ApiError::DatabaseUnavailable)?
+            .ok_or(ApiError::NotFound)?;
+            can_access_lead(actor, lead.tenant_id, lead.team_id, lead.owner_id)?;
+
+            let status: String = sqlx::query_scalar(
+                "SELECT status FROM tasks WHERE id = $1 AND lead_id = $2 AND tenant_id = $3 FOR UPDATE",
+            )
+            .bind(task_id)
+            .bind(lead_id)
+            .bind(actor.tenant_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|_| ApiError::DatabaseUnavailable)?
+            .ok_or(ApiError::NotFound)?;
+            match status.as_str() {
+                "open" => {
+                    sqlx::query(
+                        "UPDATE tasks SET status = 'completed', completed_at = now() WHERE id = $1",
+                    )
+                    .bind(task_id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|_| ApiError::DatabaseUnavailable)?;
+                }
+                "completed" => {}
+                _ => {
+                    return Err(ApiError::InvalidTransition(
+                        "cancelled task cannot be completed".to_string(),
+                    ));
+                }
+            }
+            tx.commit().await.map_err(|_| ApiError::DatabaseUnavailable)?;
+            Ok(())
         })
     }
 
@@ -547,7 +843,7 @@ impl CrmRepository for PgCrmStore {
                 .map_err(|_| ApiError::DatabaseUnavailable)?;
 
             let target_user: UserScopeRow = sqlx::query_as(
-                "SELECT tenant_id, team_id, active FROM users WHERE id = $1",
+                "SELECT tenant_id, team_id, active, role FROM users WHERE id = $1",
             )
             .bind(req.owner_id)
             .fetch_optional(&mut *tx)
@@ -572,6 +868,7 @@ impl CrmRepository for PgCrmStore {
                 target_user.tenant_id,
                 target_user.team_id,
                 target_user.active,
+                Role::parse(&target_user.role).ok_or(ApiError::Config)?,
             )?;
 
             let updated: LeadRow = sqlx::query_as(
@@ -586,6 +883,15 @@ impl CrmRepository for PgCrmStore {
             .await
             .map_err(|_| ApiError::DatabaseUnavailable)?;
 
+            sqlx::query(
+                "UPDATE tasks SET owner_id = $2 WHERE lead_id = $1 AND tenant_id = $3 AND status = 'open'",
+            )
+            .bind(lead_id)
+            .bind(req.owner_id)
+            .bind(actor.tenant_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| ApiError::DatabaseUnavailable)?;
             tx.commit().await.map_err(|_| ApiError::DatabaseUnavailable)?;
 
             let mut pii_map = self

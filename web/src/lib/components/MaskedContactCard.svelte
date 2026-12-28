@@ -1,5 +1,6 @@
 <script lang="ts">
-	import type { MaskedLead } from '$lib/types';
+	import { formatOwnerLabel } from '#lib/preview/synthetic.ts';
+	import type { MaskedLead } from '#lib/types.ts';
 
 	let { lead }: { lead: MaskedLead } = $props();
 </script>
@@ -26,12 +27,20 @@
 			<dd class="mono">{lead.masked_email ?? 'Not provided'}</dd>
 		</div>
 		<div>
+			<dt>Assigned Owner</dt>
+			<dd>{formatOwnerLabel(lead.owner_id)}</dd>
+		</div>
+		<div>
+			<dt>Stage &amp; Source</dt>
+			<dd>{lead.stage} · {lead.source}</dd>
+		</div>
+		<div>
 			<dt>Opaque Lead ID</dt>
 			<dd class="mono id-text">{lead.id}</dd>
 		</div>
 		<div>
-			<dt>Source</dt>
-			<dd>{lead.source}</dd>
+			<dt>Programme</dt>
+			<dd>{lead.programme}</dd>
 		</div>
 	</dl>
 
@@ -92,11 +101,11 @@
 
 	.safeguard-note {
 		margin: 0.9rem 0 0;
-		padding: 0.55rem 0.75rem;
-		border-radius: 6px;
-		background: var(--surface-subtle);
+		padding: 0.65rem 0.8rem;
+		border-radius: 10px;
+		background: var(--bg);
 		border: 1px solid var(--border);
-		font-size: 0.78rem;
-		color: var(--text-muted);
+		font-size: 12px;
+		color: var(--muted);
 	}
 </style>

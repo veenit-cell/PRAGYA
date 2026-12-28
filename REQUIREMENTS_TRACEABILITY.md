@@ -1,16 +1,44 @@
-# Official case traceability
-Source: EduCRM hackathon case, Dec 23 2026, p.1.
-| Requirement | Module | Evidence | Status |
-|---|---|---|---|
-| Registered office device + network | Access gateway | Allow/deny tests | Planned |
-| Masked contacts | Vault | Response inspection | Planned |
-| Bulk export blocked | Policy | Denial and volume tests | Planned |
-| Every view logged | Audit | Record-level event check | Planned |
-| Seven channels | Gateway | One timeline | Planned |
-| Capture and allocation | CRM | New lead assigned | Planned |
-| Counselling pipeline | CRM | Stage transition | Planned |
-| Three role views | UI/RBAC | Role tests | Planned |
-| Repo, architecture, seed | Submission | Files and reproducible setup | Planned |
-| Security note, cost sheet, 3-min video | Submission | Review artifacts | Planned |
+# Official EduCRM requirement traceability
 
-Rubric: security 30, communication 25, UI 15, ease 15, cost 15. Compared against TAWG demo; no superiority claim without evidence.
+Source: official EduCRM brief, page 1, SHA-256 b6e0753ec5c87abc62b70dd389a9f9a92ba403b399cae5834358f415c970531a (PRAGYA_AUDIT_V2/audit/evidence/official-case-b6e0753e.pdf). The official-source review maps twelve requirements. Independent audit remains PENDING.
+
+## Release and evidence scope
+
+The deployed application source is integrated revision a57e5a1822763b8fb230e49fdecb521b332dee9e. It is on release/pragya-integrated, whose current GitHub tip ebda26def27c19640ee99f7a3d06cf95f00b049b adds documentation only. The application source includes frontend status-display change 3153a94. Codex 1 reports API deployment dpl_4hrFhxG6AHJU4YdfasfHaYUu4FZM and web deployment dpl_EsZYjfPDTpC1s7LWPkWPmN21KoA1 in the existing projects; production URLs remain https://pragya-web-seven.vercel.app/ and https://pragya-api.vercel.app/. Codex 2 directly checked frontend root, frontend /api/health and /api/ready, API /health and /ready: all HTTP 200, health/readiness database connected. Deployment IDs and Codex 1 test runs are attributed to the shared handoff.
+
+| ID | Mandatory requirement | Implementation references | Current evidence | Status and remaining gap |
+|---|---|---|---|---|
+| R-001 | Only registered office devices on the office network can open student data. | Backend session/device/network middleware; web/src/routes/access/+page.svelte; web/src/lib/components/AccessPanel.svelte; web/src/routes/api/[...path]/+server.ts | Codex 2 authenticated a synthetic manager through the production same-origin proxy and completed the CRM test. Codex 1 reports unsigned login 403, correctly signed unapproved source 403, wrong-device login 403, valid second-tenant login 200 and revoked-session /auth/me 401. | PARTIALLY VERIFIED. Positive auth and several denials are recorded. Full device lifecycle, all routes and independent security review remain open. |
+| R-002 | Contact details stay masked. | api/src/crm/pg_store.rs; web/src/lib/components/MaskedContactCard.svelte; web/src/lib/components/IntakeForm.svelte | Production intake browser suite reported 2/2 passing with reserved synthetic contacts. Codex 2 live CRM test passed masked lead detail and rejected raw phone/email fields in the response. | PARTIALLY VERIFIED. UI/API responses were exercised; exhaustive storage, logs, error paths, caches and backup exposure were not independently reviewed. |
+| R-003 | Bulk export and excessive reads are blocked. | api/src/policy/mod.rs; api/src/routes/leads.rs; web/src/lib/components/LeadListPanel.svelte; web/src/routes/api/[...path]/+server.ts | Source bounds lead pages and the UI exposes no export action. Authenticated reads and telemetry tests ran. Codex 1 reports the protected route/security controls. | PARTIAL. This run did not exhaustively test all export aliases, cumulative read budgets, every role and all pagination boundaries. |
+| R-004 | Record views are audited and audit history is protected. | api/src/audit/mod.rs; api/src/routes/leads.rs; api/src/routes/manager.rs; web/src/lib/components/ManagerView.svelte | Risk telemetry test created 80 authenticated synthetic lead views; it verified a generated event's single audit linkage after replay. Codex 1 reports restricted audit role and live event rows. | PARTIAL. Risk-event audit linkage and telemetry production passed. This test does not prove complete per-view audit coverage, chain integrity under tampering, or every disposition path. |
+| R-005 | Seven communication channels use one student timeline/gateway. | api/src/routes/leads.rs; web/src/lib/components/TimelineComposer.svelte; web/src/lib/api/client.ts; web/src/lib/utils/channels.ts | Live timeline read passed. A synthetic lead with explicit walk_in consent accepted a 202 action, replayed the same ID, and returned the event from the timeline. Actual wire fields were is_simulated and redacted_summary; the frontend normalizer covers that shape. | PARTIAL. Channel actions are persisted as simulated/local events. No carrier/provider message is sent; other channel consent/delivery paths and callbacks are not fully live-verified. |
+| R-006 | Capture enquiries and allocate leads. | api/src/routes/leads.rs; api/src/crm/pg_store.rs; web/src/lib/components/IntakeForm.svelte; web/src/lib/components/TeamLeadView.svelte | Production public intake tests reported 2/2 passing. Codex 2 created one explicitly synthetic, consented intake through the public API, then read and acted on that lead through authenticated CRM routes. Analytics and lead listing also passed. | PARTIALLY VERIFIED. The live synthetic workflow and persistence are evidenced. Assignment determinism, full team policies and production-scale reconciliation are not independently exhaustive. |
+| R-007 | Provide admissions pipeline and follow-ups. | api/src/routes/leads.rs; api/src/crm/pipeline.rs; web/src/lib/components/PipelineBoard.svelte; web/src/lib/components/CounsellorView.svelte | Authenticated live suite created and completed a synthetic task; timeline and lead detail also passed. Preview pipeline tests exist. | PARTIAL. Task persistence is verified. Every stage transition, ownership edge, reassignment and reopening policy was not exercised in this live run. |
+| R-008 | Provide counsellor, team-lead and manager workspaces with role controls. | web/src/routes/+page.svelte; web/src/routes/team-lead/+page.svelte; web/src/routes/manager/+page.svelte; api/src/auth; api/src/policy/mod.rs | Production manager E2E passed. Codex 1 reports synthetic counsellor auth and a distinct second-tenant manager with empty scoped lists and 404 for another tenant's lead. | PARTIAL. Manager and cross-tenant checks are evidenced; complete browser workflows for every role/team boundary still need independent verification. |
+| R-009 | Supply repository, architecture and synthetic seed. | README.md; ARCHITECTURE.md; docs/DEMO_SEED.md; docs/SYNTHETIC_SCALE_DATA.md; api/src/crm/seed.rs; api/src/crm/scale_seed.rs | Artifacts and seed source exist; production manager analytics returned persisted synthetic leads. Codex 1 reports current seed/runtime checks. | PARTIAL. A clean-checkout reproduction and independent seed identity/integrity review are not recorded here. |
+| R-010 | Provide a concise security note. | SECURITY.md | Updated with actual controls, test evidence and limitations; independent audit is explicitly pending. | DOCUMENTED. This note is not an independent assessment or legal compliance opinion. |
+| R-011 | Provide INR cost per counsellor seat per month. | COST_ANALYSIS.md | Dated Vercel/Neon list-price assumptions and 10/25/50/100-seat calculations are documented. | ESTIMATE COMPLETE; actual spend unverified. Existing account plans, usage, tax, backups and operations labor were unavailable. No extra infrastructure or purchase is proposed. |
+| R-012 | Provide a three-minute demonstration video. | docs/ui/DEMO_SCRIPT.md; private artifact .local/secrets/PRAGYA-production-demo-verified-3min.webm | Codex 1 reports a 2:59.92, 1280x720, 25 fps silent production capture and sampled-frame review at 0:05 and 2:55. Codex 2 independently verified the file metadata. | RECORDED; owner content review remains pending. Not uploaded or published; no narration track. |
+
+## Exact verification evidence
+
+Codex 2 directly observed production frontend root, frontend /api/health, frontend /api/ready, API /health and API /ready return HTTP 200; health/readiness reported database connected.
+
+From web/, the authenticated CRM command was:
+npx.cmd playwright test --config=tests/live/playwright.config.ts full-integration.spec.ts --workers=1 --timeout=120000
+Result: 1 passed in 53.8s. It checked manager login, /auth/me, unauthenticated denial, manager directory/analytics/audit/risk reads, masked lead detail, timeline read, task create/complete, logout invalidation and Access page rendering. The 30-second default first attempt timed out on the timeline call; a bounded direct request returned 200 in 9.1s and the bounded rerun passed. No channel consent was set in this suite.
+
+From web/, the risk command was:
+npx.cmd playwright test --config=tests/live/playwright.config.ts risk-telemetry.spec.ts --workers=1 --timeout=2100000
+Result: 1 passed in 27.8m. It used two synthetic manager tenants, 80 authenticated views in one closed UTC quarter-hour bucket, a rules-only advisory event, event explanation, one audit linkage per produced event after replay, stable event IDs and cross-tenant absence. Synthetic audit/risk records remain in existing Neon. Codex 1 separately reports the same authorized-runner Risk suite passed 1/1 in 18.2m on the current integrated release.
+
+A separate authenticated live action probe used a new reserved synthetic intake with explicit walk_in consent. A first attempt against an existing lead without consent correctly returned 403; consent enforcement was not bypassed. The consented action returned 202, is_simulated=true, status=simulated_sent, replay returned the same ID, and timeline GET contained the action with wire fields is_simulated and redacted_summary. No external channel delivery occurred.
+
+Rust/Python parity is recorded at GitHub Actions run 52183769933 for ddcbad9818e4f6fd4e622bf9717eb067adf6d362. Codex 1 reports 34 Rust unit plus 6 parity tests passing on the integrated backend in Vercel Linux; keep that attribution clear. Offline synthetic evaluation metrics are not production performance claims.
+
+## Remaining gates
+
+The deployed application source is a57e5a1, including the risk API live/pending/preview badge. Codex 1 reports API dpl_4hrFhxG6AHJU4YdfasfHaYUu4FZM and web dpl_EsZYjfPDTpC1s7LWPkWPmN21KoA1 in the existing projects. The release branch tip ebda26d contains documentation-only commits after a57e5a1. Production health/readiness and authenticated Core/Risk workflows are verified; the 3-minute video exists at the private path above and awaits owner content review.
+
+Independent audit remains PENDING. R-001–R-009 include partial/exhaustiveness gaps above; R-012 video screen contents await owner review. No student scoring, carrier-delivery claim, calibrated production model claim or compliance claim is made.

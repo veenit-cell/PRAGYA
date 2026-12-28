@@ -17,7 +17,11 @@ localhost:443 {
 	# }
 
 	# Narrowly scoped public intake & provider callbacks (no student read access)
-	handle /intake {
+	@intake_api {
+		method POST
+		path /intake
+	}
+	handle @intake_api {
 		reverse_proxy api:8080 {
 			header_up X-Pragya-Boundary "public-ingress"
 		}
@@ -38,6 +42,10 @@ localhost:443 {
 
 	# Health endpoint exposed for local verification
 	handle /health {
+		reverse_proxy api:8080
+	}
+
+	handle /ready {
 		reverse_proxy api:8080
 	}
 

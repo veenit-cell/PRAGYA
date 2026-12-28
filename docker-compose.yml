@@ -20,31 +20,48 @@ services:
       - pragya_internal
     # No host port mapping: PostgreSQL remains private on pragya_internal.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_MIGRATOR_USER:-pragya_migrator} -d ${POSTGRES_DB:-pragya_crm}"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1"]
       interval: 5s
       timeout: 5s
       retries: 10
 
-  api:
-    build:
+  migrate:
+    build: &api-build
       context: ./api
       dockerfile: Dockerfile
-    container_name: pragya-api
-    restart: unless-stopped
+    command: ["pragya-api", "--migrate"]
     depends_on:
       postgres:
         condition: service_healthy
+    environment:
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:?Set MIGRATION_DATABASE_URL in .env}
+      MIGRATIONS_DIR: /migrations
+    volumes:
+      - ./migrations:/migrations:ro
+    networks:
+      - pragya_internal
+
+  api:
+    build: *api-build
+    container_name: pragya-api
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     environment:
       APP_HOST: 0.0.0.0
       APP_PORT: 8080
       RUST_LOG: ${RUST_LOG:-info,pragya_api=debug}
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      VAULT_DATABASE_URL: ${VAULT_DATABASE_URL:?Set VAULT_DATABASE_URL in .env}
+      VAULT_AEAD_KEY_V1: ${VAULT_AEAD_KEY_V1:?Set VAULT_AEAD_KEY_V1 in .env}
+      VAULT_HMAC_KEY_V1: ${VAULT_HMAC_KEY_V1:?Set VAULT_HMAC_KEY_V1 in .env}
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-172.16.0.0/12,127.0.0.1/32}
     networks:
       - pragya_internal
       - pragya_edge
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/health || exit 1"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/ready"]
       interval: 10s
       timeout: 5s
       retries: 5

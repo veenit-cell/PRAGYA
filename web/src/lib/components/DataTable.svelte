@@ -16,7 +16,7 @@
 	} = $props();
 </script>
 
-<div class="table-responsive">
+<div class="table-responsive table-scroll">
 	<table class="data-table">
 		<caption class="sr-only">{caption}</caption>
 		<thead>
@@ -39,27 +39,50 @@
 </div>
 
 <style>
+	.table-scroll {
+		max-height: 360px;
+		overflow: auto;
+		border: 1px solid var(--border);
+		border-radius: 12px;
+	}
+
 	.data-table {
 		width: 100%;
 		border-collapse: collapse;
-		font-size: 0.84rem;
+		font-size: 0.875rem;
 	}
 
-	th,
-	td {
+	thead th {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		background: var(--bg);
 		text-align: left;
-		padding: 0.55rem 0.65rem;
+		padding: 0.65rem 0.8rem;
+		border-bottom: 1px solid var(--border);
+		font-size: 0.75rem;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		color: var(--muted);
+	}
+
+	tbody td {
+		text-align: left;
+		padding: 0.68rem 0.8rem;
 		border-bottom: 1px solid var(--border);
 	}
 
-	th {
-		font-size: 0.75rem;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--text-muted);
+	tbody tr:last-child td {
+		border-bottom: 0;
+	}
+
+	tbody tr:hover {
+		background: var(--bg);
 	}
 
 	.mono {
 		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+		font-variant-numeric: tabular-nums;
 	}
 </style>
