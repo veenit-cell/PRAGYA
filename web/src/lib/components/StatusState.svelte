@@ -40,6 +40,9 @@
 				Retry
 			</button>
 		{/if}
+		{#if kind === 'denied'}
+			<a class="btn btn-primary" href="/login">Sign in or review access</a>
+		{/if}
 	</div>
 </div>
 

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import '../app.css';
 	import { page } from '$app/state';
 	import { ApiClientError, fetchCurrentSession } from '#lib/api/client.ts';
@@ -9,6 +10,20 @@
 
 	let mobileNavOpen = $state(false);
 	let notificationsOpen = $state(false);
+	let protectedRoute = $derived(
+		['/dashboard', '/leads', '/pipeline', '/tasks', '/communications', '/team', '/analytics', '/risk', '/audit', '/settings', '/team-lead', '/manager', '/access'].includes(page.url.pathname) || page.url.pathname.startsWith('/leads/')
+	);
+	let roleAllowed = $derived(
+		(!['/analytics', '/risk', '/audit', '/manager'].includes(page.url.pathname) || workspaceUi.sessionRole === 'manager') &&
+		(!['/team', '/team-lead'].includes(page.url.pathname) || workspaceUi.sessionRole === 'manager' || workspaceUi.sessionRole === 'team_lead')
+	);
+
+	$effect(() => {
+		if (protectedRoute &&
+			workspaceUi.sessionStatus !== 'unknown' && workspaceUi.sessionStatus !== 'authenticated') {
+			void goto('/login');
+		}
+	});
 
 	onMount(() => {
 		void (async () => {
@@ -17,62 +32,91 @@
 				if (workspaceUi.sessionStatus !== 'unknown') return;
 				if (session.authenticated === true) {
 					workspaceUi.setSessionAuthenticated(session.role, 'Verified server session.');
+				} else {
+					workspaceUi.clearSession('unauthenticated');
 				}
 			} catch (err) {
 				if (workspaceUi.sessionStatus !== 'unknown') return;
 				if (err instanceof ApiClientError) {
 					if (err.status === 401) workspaceUi.clearSession('unauthenticated');
 					else if (err.status === 403) workspaceUi.applyHttpDenial(err.status, err.code, err.message);
+					else workspaceUi.clearSession('unauthenticated', 'Session check unavailable. Try signing in again.');
+				} else {
+					workspaceUi.clearSession('unauthenticated', 'Session check unavailable. Try signing in again.');
 				}
 			}
 		})();
 	});
 
 	const routeTitles: Record<string, string> = {
-		'/': 'Dashboard & Counsellor',
-		'/team-lead': 'Team Queue & Allocation',
-		'/manager': 'Reports & Governance',
+		'/dashboard': 'Dashboard',
+		'/leads': 'Leads',
+		'/pipeline': 'Pipeline',
+		'/tasks': 'Follow-up tasks',
+		'/communications': 'Communications',
+		'/team': 'Team queue',
+		'/analytics': 'Analytics',
+		'/risk': 'Advisory risk',
+		'/audit': 'Audit activity',
+		'/settings': 'Settings & access',
+		'/team-lead': 'Team queue',
+		'/manager': 'Manager overview',
 		'/intake': 'Public Lead Intake',
-		'/access': 'Settings & Access Gate'
+		'/access': 'Settings & access',
+		'/login': 'Staff sign in'
 	};
 
-	let currentTitle = $derived(routeTitles[page.url.pathname] ?? 'Admissions Workspace');
+	let currentTitle = $derived(routeTitles[page.url.pathname] ?? (page.url.pathname.startsWith('/leads/') ? 'Lead details' : 'Admissions workspace'));
 
 	let realNotices = $derived.by(() => {
 		const list: string[] = [];
 		if (workspaceUi.sessionStatus === 'expired') {
-			list.push(workspaceUi.sessionNotice ?? 'Staff session expired. Sign in on Access & Health.');
+			list.push(workspaceUi.sessionNotice ?? 'Staff session expired. Sign in again.');
 		} else if (workspaceUi.sessionStatus === 'revoked' || workspaceUi.sessionStatus === 'denied') {
 			list.push(workspaceUi.sessionNotice ?? 'Device certificate or office network denied.');
-		}
-		if (workspaceUi.previewMode) {
-			list.push('Client-Only Synthetic Preview Active: no live backend persistence.');
 		}
 		return list;
 	});
 
 	const sidebarLinks = [
-		{ href: '/', path: '/', hash: '', label: 'Dashboard', hint: 'Overview', icon: 'dashboard' },
-		{ href: '/#leads-section', path: '/', hash: '#leads-section', label: 'Leads', hint: 'Queue', icon: 'leads' },
-		{ href: '/#pipeline-section', path: '/', hash: '#pipeline-section', label: 'Pipeline', hint: 'Kanban', icon: 'pipeline' },
-		{ href: '/#tasks-section', path: '/', hash: '#tasks-section', label: 'Tasks', hint: 'Follow-ups', icon: 'tasks' },
-		{ href: '/#comms-section', path: '/', hash: '#comms-section', label: 'Communications', hint: '7 Channels', icon: 'comms' },
-		{ href: '/team-lead', path: '/team-lead', hash: '', label: 'Team', hint: 'Lead Queue', icon: 'team' },
-		{ href: '/manager', path: '/manager', hash: '', label: 'Reports', hint: 'Manager', icon: 'reports' },
-		{ href: '/access', path: '/access', hash: '', label: 'Settings', hint: 'Access & Health', icon: 'settings' }
+		{ href: '/dashboard', path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
+		{ href: '/leads', path: '/leads', label: 'Leads', icon: 'leads' },
+		{ href: '/pipeline', path: '/pipeline', label: 'Pipeline', icon: 'pipeline' },
+		{ href: '/tasks', path: '/tasks', label: 'Tasks', icon: 'tasks' },
+		{ href: '/communications', path: '/communications', label: 'Communications', icon: 'comms' },
+		{ href: '/team', path: '/team', label: 'Team', icon: 'team' },
+		{ href: '/analytics', path: '/analytics', label: 'Analytics', icon: 'reports' },
+		{ href: '/risk', path: '/risk', label: 'AI risk', icon: 'reports' },
+		{ href: '/audit', path: '/audit', label: 'Audit', icon: 'leads' },
+		{ href: '/settings', path: '/settings', label: 'Settings', icon: 'settings' }
 	];
+	const navIconPaths: Record<string, string> = {
+		dashboard: 'M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z',
+		leads: 'M4 4h12v12H4zM7 8h6M7 11h6M7 14h4',
+		pipeline: 'M3 4h4v12H3zM8 4h4v12H8zM13 4h4v12h-4z',
+		tasks: 'M4 4h12v12H4zM7 9l1.5 1.5L11 8M7 14h6',
+		comms: 'M3 4h14v10H8l-4 3v-3H3zM6 8h8M6 11h5',
+		team: 'M7 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 17v-2a5 5 0 0 1 10 0v2zM14 9a2.5 2.5 0 1 0 0-5M14 12a4 4 0 0 1 4 4v1',
+		reports: 'M3 17h14M5 14V9M9 14V5M13 14v-3M17 14V7',
+		settings: 'M10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.5 1.5M13.5 13.5L15 15M15 5l-1.5 1.5M6.5 13.5L5 15M10 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'
+	};
+	let visibleLinks = $derived(sidebarLinks.filter((item) => {
+		if (workspaceUi.sessionStatus !== 'authenticated') return false;
+		if (item.path === '/team') return workspaceUi.sessionRole === 'team_lead' || workspaceUi.sessionRole === 'manager';
+		if (['/analytics', '/risk', '/audit'].includes(item.path)) return workspaceUi.sessionRole === 'manager';
+		return true;
+	}));
 
 	function isLinkActive(item: (typeof sidebarLinks)[number]): boolean {
-		if (item.path !== page.url.pathname) return false;
-		if (item.path === '/') {
-			return page.url.hash === item.hash;
-		}
-		return true;
+		return item.path === page.url.pathname || (item.path === '/leads' && page.url.pathname.startsWith('/leads/'));
 	}
 </script>
 
 <a class="skip-link" href="#main-workspace">Skip to workspace content</a>
 
+{#if page.url.pathname === '/login'}
+	<main id="main-workspace" class="login-shell">{@render children()}</main>
+{:else}
 <div class={['workspace-frame', workspaceUi.sidebarCollapsed && 'sidebar-is-collapsed']}>
 	<aside class={['sidebar', mobileNavOpen && 'mobile-open']} aria-label="Primary sidebar">
 		<div class="sidebar-top">
@@ -104,21 +148,18 @@
 		</div>
 
 		<nav aria-label="Workspace navigation" class="sidebar-nav">
-			{#each sidebarLinks as item}
+			{#each visibleLinks as item}
 				<a
 					href={item.href}
 					class={['side-link', isLinkActive(item) && 'active']}
 					aria-current={isLinkActive(item) ? 'page' : undefined}
 					onclick={() => (mobileNavOpen = false)}
 				>
-					<span class="side-dot" aria-hidden="true"></span>
+					<svg class="side-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={navIconPaths[item.icon]} /></svg>
 					{#if !workspaceUi.sidebarCollapsed}
 						<span class="side-label">{item.label}</span>
-						{#if item.hint === 'Manager' || item.hint === 'Access & Health'}
-							<span class="side-hint">{item.hint}</span>
-						{/if}
 					{:else}
-						<span class="sr-only">{item.label} {item.hint}</span>
+						<span class="sr-only">{item.label}</span>
 					{/if}
 				</a>
 			{/each}
@@ -134,8 +175,6 @@
 						<strong>
 							{#if workspaceUi.sessionStatus === 'authenticated'}
 								{workspaceUi.sessionRole ?? 'Staff'} Session
-							{:else if workspaceUi.previewMode}
-								Preview Mode
 							{:else}
 								Session Unverified
 							{/if}
@@ -205,6 +244,10 @@
 				</div>
 
 				<div class="topbar-right">
+					{#if workspaceUi.sessionStatus !== 'authenticated'}
+						<a href="/login" class="btn btn-primary">Sign in</a>
+					{/if}
+					{#if workspaceUi.sessionStatus === 'authenticated'}
 					<div class="topbar-search">
 						<input
 							id="global-topbar-search"
@@ -214,6 +257,7 @@
 							bind:value={workspaceUi.quickSearch}
 						/>
 					</div>
+					{/if}
 
 					<div class="notif-wrap">
 						<button
@@ -244,15 +288,7 @@
 						{/if}
 					</div>
 
-					<button
-						type="button"
-						class={['btn', workspaceUi.previewMode ? 'btn-primary' : 'btn-secondary']}
-						aria-pressed={workspaceUi.previewMode}
-						onclick={() => workspaceUi.setPreviewMode(!workspaceUi.previewMode)}
-					>
-						{workspaceUi.previewMode ? 'UI Preview: On' : 'UI Preview: Off'}
-					</button>
-
+					{#if workspaceUi.sessionStatus === 'authenticated'}
 					<a
 						href="/intake"
 						class="btn btn-primary cta-link"
@@ -260,11 +296,12 @@
 					>
 						+ New Lead
 					</a>
+					{/if}
 				</div>
 			</div>
 		</header>
 
-		{#if !workspaceUi.previewMode && (workspaceUi.sessionStatus === 'expired' || workspaceUi.sessionStatus === 'revoked')}
+		{#if workspaceUi.sessionStatus === 'expired' || workspaceUi.sessionStatus === 'revoked'}
 			<div class="session-banner" role="alert">
 				<strong>
 					{workspaceUi.sessionStatus === 'expired'
@@ -272,15 +309,7 @@
 						: 'Access restricted by device or network policy:'}
 				</strong>
 				{workspaceUi.sessionNotice ?? 'Re-authenticate on an enrolled office device.'}
-				<a href="/access" class="banner-link">Go to Access &amp; Sign-In</a>
-			</div>
-		{/if}
-
-		{#if workspaceUi.previewMode}
-			<div class="preview-banner" role="status">
-				<strong>Client-Only Synthetic Preview Active:</strong> Displaying masked synthetic fixtures
-				in memory (no live backend server or database persistence). Toggle off to query live
-				`/api/*` routes.
+						<a href="/login" class="banner-link">Go to sign in</a>
 			</div>
 		{/if}
 
@@ -303,20 +332,34 @@
 		{/if}
 
 		<main id="main-workspace" class="main-content">
-			{@render children()}
+			{#if protectedRoute && workspaceUi.sessionStatus !== 'authenticated'}
+				<div role="status" class="route-check">Checking staff access…</div>
+			{:else if protectedRoute && !roleAllowed}
+				<div role="alert" class="route-check">Your staff role does not have access to this module. <a href="/dashboard">Return to dashboard</a>.</div>
+			{:else}
+				{@render children()}
+			{/if}
 		</main>
 	</div>
 </div>
 
 <nav class="mobile-bottom-nav" aria-label="Mobile workspace navigation">
-	<a href="/" class={['mnav-link', page.url.pathname === '/' && 'active']}>Dashboard</a>
-	<a href="/team-lead" class={['mnav-link', page.url.pathname === '/team-lead' && 'active']}>Team</a>
-	<a href="/manager" class={['mnav-link', page.url.pathname === '/manager' && 'active']}>Manager</a>
+	<a href="/dashboard" class={['mnav-link', page.url.pathname === '/dashboard' && 'active']} aria-current={page.url.pathname === '/dashboard' ? 'page' : undefined}>Dashboard</a>
+	<a href="/leads" class={['mnav-link', page.url.pathname === '/leads' && 'active']} aria-current={page.url.pathname === '/leads' ? 'page' : undefined}>Leads</a>
+	{#if workspaceUi.sessionRole === 'team_lead' || workspaceUi.sessionRole === 'manager'}
+	<a href="/team" class={['mnav-link', page.url.pathname === '/team' && 'active']} aria-current={page.url.pathname === '/team' ? 'page' : undefined}>Team</a>
+	{/if}
+	{#if workspaceUi.sessionRole === 'manager'}
+	<a href="/analytics" class={['mnav-link', page.url.pathname === '/analytics' && 'active']} aria-current={page.url.pathname === '/analytics' ? 'page' : undefined}>Analytics</a>
+	{/if}
 	<a href="/intake" class={['mnav-link', page.url.pathname === '/intake' && 'active']} aria-current={page.url.pathname === '/intake' ? 'page' : undefined}>Intake</a>
-	<a href="/access" class={['mnav-link', page.url.pathname === '/access' && 'active']} aria-label="Access & Health">Access</a>
+	<a href="/settings" class={['mnav-link', page.url.pathname === '/settings' && 'active']} aria-current={page.url.pathname === '/settings' ? 'page' : undefined}>Settings</a>
 </nav>
+{/if}
 
 <style>
+	.login-shell { min-height: 100vh; }
+	.route-check { padding: 2rem; color: var(--text-muted); }
 	.skip-link {
 		position: absolute;
 		left: -9999px;
@@ -352,7 +395,7 @@
 		justify-content: flex-start;
 		gap: 1rem;
 		padding: 1rem 0.75rem;
-		border-right: 1px solid #1E293B;
+		border-right: 1px solid var(--border);
 		align-self: stretch;
 		min-height: 100vh;
 	}
@@ -363,7 +406,7 @@
 		justify-content: space-between;
 		gap: 0.5rem;
 		padding: 0 0.25rem 1rem;
-		border-bottom: 1px solid #1E293B;
+		border-bottom: 1px solid var(--border);
 	}
 
 	.brand-lockup {
@@ -371,7 +414,7 @@
 		align-items: center;
 		gap: 0.65rem;
 		text-decoration: none;
-		color: #FFFFFF;
+		color: var(--text);
 	}
 
 	.brand-logo {
@@ -391,20 +434,20 @@
 		display: block;
 		font-size: 15px;
 		letter-spacing: 0.02em;
-		color: #FFFFFF;
+		color: var(--text);
 	}
 
 	.brand-copy span {
 		display: block;
 		font-size: 11px;
-		color: #94A3B8;
+		color: var(--text-muted);
 	}
 
 	.collapse-btn {
 		width: 28px;
 		height: 28px;
 		border-radius: 8px;
-		border: 1px solid #334155;
+		border: 1px solid var(--border);
 		background: transparent;
 		color: var(--sidebar-text);
 		display: grid;
@@ -413,8 +456,8 @@
 	}
 
 	.collapse-btn:hover {
-		background: #1E293B;
-		color: #FFFFFF;
+		background: var(--primary-soft);
+		color: var(--primary-ink);
 	}
 
 	.sidebar-nav {
@@ -438,46 +481,26 @@
 	}
 
 	.side-link:hover {
-		background: #1E293B;
-		color: #FFFFFF;
+		background: var(--primary-soft);
+		color: var(--primary-ink);
 	}
 
 	.side-link.active {
-		background: var(--primary);
-		color: #FFFFFF;
+		background: var(--primary-soft);
+		color: var(--primary-ink);
 		font-weight: 600;
 	}
 
-	.side-dot {
-		width: 6px;
-		height: 6px;
-		border-radius: 999px;
-		background: currentColor;
-		opacity: 0.65;
-		flex-shrink: 0;
-	}
-
-	.side-link.active .side-dot {
-		opacity: 1;
-	}
+	.side-icon { width: 17px; height: 17px; flex-shrink: 0; opacity: .84; }
 
 	.side-label {
 		flex: 1;
 	}
 
-	.side-hint {
-		font-size: 11px;
-		color: #94A3B8;
-	}
-
-	.side-link.active .side-hint {
-		color: #E0E7FF;
-	}
-
 	.sidebar-footer {
 		padding-top: 0.85rem;
-		border-top: 1px solid #1E293B;
-		margin-top: 1rem;
+		border-top: 1px solid var(--border);
+		margin-top: auto;
 	}
 
 	.user-card {
@@ -486,7 +509,7 @@
 		gap: 0.65rem;
 		padding: 0.45rem;
 		border-radius: 10px;
-		background: #1E293B;
+		background: var(--surface-subtle);
 	}
 
 	.avatar-dot {
@@ -494,7 +517,7 @@
 		height: 32px;
 		border-radius: 999px;
 		background: var(--accent);
-		color: #0F172A;
+		color: #FFFFFF;
 		display: grid;
 		place-items: center;
 		font-weight: 700;
@@ -505,13 +528,13 @@
 	.user-meta strong {
 		display: block;
 		font-size: 12.5px;
-		color: #FFFFFF;
+		color: var(--text);
 	}
 
 	.user-meta span {
 		display: block;
 		font-size: 11px;
-		color: #94A3B8;
+		color: var(--text-muted);
 	}
 
 	.content-column {
@@ -751,13 +774,14 @@
 
 		.mobile-bottom-nav {
 			display: grid;
-			grid-template-columns: repeat(5, minmax(0, 1fr));
+			grid-auto-columns: minmax(0, 1fr);
+			grid-auto-flow: column;
 			position: fixed;
 			left: 0;
 			right: 0;
 			bottom: 0;
 			background: var(--sidebar);
-			border-top: 1px solid #1E293B;
+			border-top: 1px solid var(--border);
 			padding: 0.35rem 0.25rem;
 			z-index: 120;
 		}
@@ -776,8 +800,8 @@
 		}
 
 		.mnav-link.active {
-			background: var(--primary);
-			color: #FFFFFF;
+			background: var(--primary-soft);
+			color: var(--primary-ink);
 		}
 	}
 </style>

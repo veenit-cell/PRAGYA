@@ -1,7 +1,6 @@
 import type { Channel, ConsentByChannel, ConsentStatus } from '#lib/types.ts';
 
 export function consentForChannel(ch: Channel, consentByChannel: ConsentByChannel): ConsentStatus {
-	if (ch === 'walk_in') return 'granted';
 	return consentByChannel[ch] ?? 'unknown';
 }
 
@@ -25,8 +24,10 @@ export function canDispatchChannel(
 		return { ok: false, reason: `No masked ${ch === 'email' ? 'email' : 'phone'} on record.` };
 	}
 	const consent = consentForChannel(ch, consentByChannel);
-	if (consent === 'withdrawn') {
-		return { ok: false, reason: `Consent withdrawn for ${ch}. Outbound dispatch blocked.` };
+	if (consent !== 'granted') {
+		return { ok: false, reason: consent === 'unknown'
+			? `Verified ${ch} consent is unavailable in the current lead API. Ask an administrator to confirm consent; action disabled.`
+			: `Consent ${consent} for ${ch}. Action blocked.` };
 	}
 	return { ok: true };
 }

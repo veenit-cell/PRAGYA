@@ -22,7 +22,7 @@ async function waitForServer(url, timeoutMs = 8000) {
 	throw new Error(`Timed out waiting for ${url}`);
 }
 
-test('all 5 SSR routes render accessible landmarks and proxy returns structured JSON offline', async (t) => {
+test('canonical SSR routes render accessible landmarks and proxy returns structured JSON offline', async (t) => {
 	const child = spawn(process.execPath, ['build/index.js'], {
 		cwd: WEB_ROOT,
 		env: {
@@ -42,11 +42,9 @@ test('all 5 SSR routes render accessible landmarks and proxy returns structured 
 	await waitForServer(`${BASE_URL}/`);
 
 	const routes = [
-		{ path: '/', heading: 'Counsellor Workspace' },
-		{ path: '/team-lead', heading: 'Team Lead Workspace' },
-		{ path: '/manager', heading: 'Manager Workspace' },
+		...['/', '/dashboard', '/leads', '/pipeline', '/tasks', '/communications', '/team', '/analytics', '/risk', '/audit', '/settings', '/manager', '/team-lead', '/access'].map((path) => ({ path, heading: 'Checking staff access' })),
 		{ path: '/intake', heading: 'Public Lead Intake' },
-		{ path: '/access', heading: 'Access, Health &amp; Usability Metrics' }
+		{ path: '/login', heading: 'One workspace for every admissions conversation.' }
 	];
 
 	for (const route of routes) {
@@ -56,11 +54,9 @@ test('all 5 SSR routes render accessible landmarks and proxy returns structured 
 
 		assert.ok(html.includes('href="#main-workspace"'), `${route.path} missing skip link`);
 		assert.ok(html.includes('<main id="main-workspace"'), `${route.path} missing main landmark`);
-		assert.ok(
-			html.includes('aria-label="Workspace navigation"'),
-			`${route.path} missing nav landmark`
-		);
-		assert.ok(html.includes('aria-current="page"'), `${route.path} missing active nav indicator`);
+		if (route.path !== '/login') {
+			assert.ok(html.includes('aria-label="Workspace navigation"'), `${route.path} missing nav landmark`);
+		}
 		assert.ok(html.includes(route.heading), `${route.path} missing expected heading`);
 
 		// Ensure no raw synthetic contact identifiers leak in SSR HTML

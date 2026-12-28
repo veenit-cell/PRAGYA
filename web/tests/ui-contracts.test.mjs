@@ -156,7 +156,7 @@ test('Phase 5 UI implements explainable AI risk queue, disposition controls, and
 
 	assert.ok(riskText.includes('Advisory Session Risk Review'));
 	assert.ok(riskText.includes('Observed Session Context'));
-	assert.ok(riskText.includes('Rules-Only Fallback'));
+	assert.ok(riskText.includes('evaluation.rules_baseline_note'));
 	assert.ok(riskText.includes('Held-Out Evaluation Summary'));
 	assert.ok(riskText.includes('Synthetic Evaluation Only'));
 	assert.ok(riskText.includes('Escalate for Review'));

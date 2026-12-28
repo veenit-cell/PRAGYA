@@ -33,6 +33,7 @@
 		isAccessDenialMessage,
 		resolveAuditLedgerDisplay
 	} from '#lib/utils/auditState.ts';
+	let { mode = 'all' }: { mode?: 'all' | 'analytics' | 'risk' | 'audit' } = $props();
 
 	let leads = $state<MaskedLead[]>([]);
 	let totalLeads = $state<number | null>(null);
@@ -161,7 +162,7 @@
 			}
 			auditError =
 				err instanceof ApiClientError && (err.status === 404 || err.status === 501)
-					? 'Audit ledger endpoint pending Phase 3 backend implementation.'
+					? 'Audit ledger is unavailable on this service.'
 					: err instanceof ApiClientError
 						? `HTTP ${err.status}: ${err.message}`
 						: 'Unable to load audit events.';
@@ -181,7 +182,7 @@
 			}
 			riskError =
 				err instanceof ApiClientError && (err.status === 404 || err.status === 501)
-					? 'Risk alert endpoint pending Phase 6 backend integration.'
+					? 'Risk alert endpoint is unavailable on this service.'
 					: err instanceof ApiClientError
 						? `HTTP ${err.status}: ${err.message}`
 						: 'Unable to load risk alerts.';
@@ -208,7 +209,7 @@
 		} catch (err) {
 			dispositionError =
 				err instanceof ApiClientError && (err.status === 404 || err.status === 501)
-					? 'Risk disposition endpoint pending Phase 6 backend integration.'
+					? 'Risk disposition endpoint is unavailable on this service.'
 					: err instanceof ApiClientError
 						? `HTTP ${err.status}: ${err.message}`
 						: 'Unable to update risk disposition.';
@@ -226,7 +227,7 @@
 </script>
 
 <div class="manager-stack">
-	{#if workspaceUi.previewMode}
+	{#if mode === 'all' && workspaceUi.previewMode}
 		<section class="card" aria-labelledby="demo-kpis-heading">
 			<div class="section-head">
 				<div>
@@ -289,6 +290,7 @@
 		</section>
 	{/if}
 
+	{#if mode === 'all' || mode === 'analytics'}
 	<section class="card" aria-labelledby="funnel-heading">
 		<div class="section-head">
 			<div>
@@ -335,17 +337,19 @@
 			</div>
 		{/if}
 	</section>
+	{/if}
 
+	{#if mode === 'all'}
 	<section class="card" aria-labelledby="devices-heading">
 		<div class="section-head">
 			<div>
 				<h2 id="devices-heading">Enrolled Device Approvals</h2>
 				<p class="muted caption">
-					Office device certificates require manager enrollment and revocation control.
+					Device enrollment and revocation are handled by an authorized administrator.
 				</p>
 			</div>
 			<span class={['badge', workspaceUi.previewMode ? 'badge-accent' : 'badge-warn']}>
-				{workspaceUi.previewMode ? 'Preview Fixtures' : 'Phase 3 Backend'}
+				{workspaceUi.previewMode ? 'Preview Fixtures' : 'Admin-managed'}
 			</span>
 		</div>
 		{#if devices.length > 0}
@@ -365,13 +369,14 @@
 		{:else}
 			<StatusState
 				kind="empty"
-				title="Live Device Registry Pending"
-				message="Device enrollment and revocation API endpoints are scheduled in Phase 3 alongside Caddy mTLS enforcement. Toggle UI Preview to inspect the device table layout."
+				title="Device directory unavailable in workspace"
+				message="Ask an authorized administrator for enrollment or revocation. Device records are not available through this browser interface."
 			/>
 		{/if}
 	</section>
+	{/if}
 
-	{#if workspaceUi.previewMode}
+	{#if mode === 'all' && workspaceUi.previewMode}
 		<section class="card" aria-labelledby="incidents-heading">
 			<div class="section-head">
 				<div>
@@ -432,6 +437,7 @@
 		</section>
 	{/if}
 
+	{#if mode === 'all' || mode === 'risk'}
 	<RiskReviewPanel
 		events={riskEvents}
 		evaluation={riskEvaluation}
@@ -445,7 +451,9 @@
 		onChangeDisposition={handleRiskDisposition}
 		onRetry={loadManagerWorkspace}
 	/>
+	{/if}
 
+	{#if mode === 'all' || mode === 'audit'}
 	<section class="card" aria-labelledby="audit-heading">
 		<div class="section-head">
 			<div>
@@ -508,6 +516,7 @@
 			</div>
 		{/if}
 	</section>
+	{/if}
 </div>
 
 <style>
@@ -538,8 +547,8 @@
 
 	.funnel-grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
-		gap: 0.6rem;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		column-gap: 2rem;
 	}
 
 	.kpi-grid-mgr {
@@ -595,26 +604,30 @@
 	}
 
 	.funnel-cell {
-		border: 1px solid var(--border);
-		border-radius: 12px;
-		padding: 0.75rem 0.85rem;
-		background: var(--bg);
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
+		border-bottom: 1px solid var(--border);
+		padding: 0.9rem 0;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0.5rem;
 		font-size: 12px;
 	}
 
 	.funnel-cell strong {
-		font-size: 20px;
+		font-size: 18px;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 	}
 
 	.funnel-cell progress {
 		width: 100%;
-		height: 0.45rem;
-		accent-color: var(--accent);
+		grid-column: 1 / -1;
+		height: 0.4rem;
+		accent-color: var(--primary);
+	}
+
+	@media (max-width: 700px) {
+		.funnel-grid { grid-template-columns: 1fr; }
 	}
 
 	.table-wrap {

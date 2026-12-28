@@ -51,10 +51,23 @@
 	);
 	let statusBadge = $derived(getRiskStatusBadge({ apiConnected, evaluation, previewMode }));
 
+	function readableKey(key: string): string {
+		return key.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+	}
+
+	function readableValue(value: unknown): string {
+		if (Array.isArray(value)) return value.map(readableValue).join(' · ');
+		if (value && typeof value === 'object') {
+			return Object.entries(value).map(([key, part]) => `${readableKey(key)}: ${readableValue(part)}`).join(', ');
+		}
+		if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+		return String(value);
+	}
+
 	function explanationRows(exp: Record<string, unknown>): Array<[string, string]> {
 		return Object.entries(exp).filter(([k]) => k !== 'lead_id' && k !== 'student_id').map(([k, v]) => [
-			k.replaceAll('_', ' '),
-			typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v)
+			readableKey(k),
+			readableValue(v)
 		]);
 	}
 

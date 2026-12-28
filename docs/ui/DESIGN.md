@@ -1,5 +1,9 @@
 # `PRAGYA CRM` Design System Specification (`DESIGN.md`)
 
+## 2026-12-28 frontend recovery revision
+
+The implemented recovery branch supersedes the older dark-sidebar palette described below. The current tokens in `web/src/app.css` use a neutral workspace ground (`#F6F7F9`), white surfaces, a light sidebar (`#FBFCFE`), ink text (`#172033`) and restrained blue actions (`#3156B5`). Cards use a 12px radius and a minimal shadow. The sidebar uses consistent outline icons and a soft blue active state. A dedicated responsive `/login` page is the entry for staff; unauthenticated CRM routes show an access-check state and then navigate there. Manager stage counts come from the live analytics API when available, with partial-data labeling otherwise. Risk explanations format existing server fields for reading and retain advisory wording. No synthetic metric appears in live mode. The production release remains unchanged until preview review.
+
 Synthesized for Svelte 5 + SvelteKit 2 + vanilla CSS (`web/src/app.css`) following `UI_UX.md`, `ARCHITECTURE.md`, and `AGENTS.md` (calm desktop-first admissions workspace, WCAG AA `>= 4.5:1` contrast, zero raw PII exposure).
 
 ---
