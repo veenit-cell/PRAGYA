@@ -1,6 +1,6 @@
 # Frontend recovery acceptance matrix
 
-Candidate: `feat/frontend-ux-recovery` from integrated release `6503c54`. Production remains at the accepted release. Current browser tests use isolated API stubs; they verify route wiring and rendering, not production persistence or security behavior.
+Candidate: `feat/frontend-ux-recovery` commit `7772aaad023597d4033dd21849a9ff7330f3eef3` from integrated release `6503c54`. Draft PR #2 and the existing `pragya-web` Git preview deployment `7t2eyUXfdXApvjnD28gRL4HqyXtk` are available for review. This runner is redirected to Vercel SSO on the preview, so ordinary-browser live acceptance is pending authorized preview access. Production remains at the accepted release. Current browser tests use isolated API stubs; they verify route wiring and rendering, not production persistence or security behavior.
 
 | Route | Distinct UI | API integration | Working actions | Authentication | Test result |
 | --- | --- | --- | --- | --- | --- |
