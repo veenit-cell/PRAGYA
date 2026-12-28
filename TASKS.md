@@ -127,3 +127,23 @@ Observed local check caveat: ordinary Playwright launch first failed with sandbo
 - [ ] After the two prerequisites above, run the four live tests once with `npx.cmd playwright test --config=tests/live/playwright.config.ts` and `PRAGYA_E2E_EXTERNAL=1`; save a redacted report. Do not rerun public intake unnecessarily; its additive synthetic submissions remain in the existing Neon database for review.
 - [ ] No frontend production deployment was made. Promote only after authenticated CRM/timeline/analytics/risk, tenant isolation, deduplication and audit checks pass on the integrated candidate; preserve the existing production domains, Vercel projects, Neon data and rollback deployment.
 - [ ] Three-minute video remains unrecorded until the integrated live workflow passes.
+## 2026-12-28 — Final live integration and submission evidence
+
+- [x] Verified the preserved production frontend root, same-origin health/readiness, and API health/readiness return HTTP 200; health/readiness report database connected.
+- [x] Ran authenticated live CRM Playwright against the existing frontend: 1/1 passed in 53.8s with bounded 120s test timeout. Includes manager auth, masked detail, analytics/audit/risk reads, timeline read, task create/complete, logout invalidation and Access page.
+- [x] Ran authenticated live telemetry test with two protected synthetic managers: 1/1 passed in 27.8m. Verified closed-window risk event, rules-only advisory explanation, audit linkage per event, stable dedupe IDs and cross-tenant absence. Synthetic audit/risk rows are retained in Neon.
+- [x] Verified consent-gated timeline action: no-consent action was correctly denied; a reserved synthetic intake explicitly granting walk_in consent returned HTTP 202 with is_simulated=true and simulated_sent, replay returned the same ID, and timeline contained the persisted event. No external message was sent.
+- [x] Updated official 12-row traceability matrix, security note, AI integration evidence and three-minute demo script with evidence and limitations. Cost estimates remain labeled as estimates because account invoices/plans are unavailable.
+- [x] Confirmed private WebM metadata: 3:12.32, 1280x720, 25 fps, silent. Owner content review remains pending.
+- [ ] Promote frontend status-badge commit 3153a94 only after integration and authorized Vercel deployment context is available. Existing integrated production revision remains live; this runner's Vercel CLI returned login_required.
+- [ ] Independent audit remains PENDING. Requirement gaps/exhaustiveness limits are documented in REQUIREMENTS_TRACEABILITY.md.
+## 2026-12-28 — Current integrated-release superseding update
+
+This section supersedes preceding historical unchecked items about API recovery, runner access, second-tenant provisioning, production promotion and demo recording.
+
+- [x] Codex 1 reports integrated application source a57e5a1822763b8fb230e49fdecb521b332dee9e deployed as API dpl_4hrFhxG6AHJU4YdfasfHaYUu4FZM and web dpl_EsZYjfPDTpC1s7LWPkWPmN21KoA1 in the existing Vercel projects. Release branch tip ebda26d adds documentation-only changes after that source.
+- [x] Codex 2 rechecked existing public URLs: frontend root, same-origin API health/readiness, API health/readiness all returned 200; health/readiness reported database connected.
+- [x] The final application source includes the live/pending/preview risk status badge from frontend change 3153a94. The earlier Vercel CLI login blocker is superseded by Codex 1's deployment.
+- [x] Codex 1 reports current authorized-runner Core 1/1 and Risk 1/1; Codex 2 also ran authenticated production Core 1/1, Risk 1/1 and a consented simulated action/replay/timeline contract check.
+- [x] Verified production demonstration recording is at the protected local path .local/secrets/PRAGYA-production-demo-verified-3min.webm; metadata is 2:59.92, 1280x720, silent. Owner content review remains pending.
+- [ ] Independent audit remains PENDING. Requirement-specific limitations and partial statuses are in REQUIREMENTS_TRACEABILITY.md.
