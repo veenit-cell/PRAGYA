@@ -24,8 +24,8 @@ const configured = Boolean(
 	secondTenant.tenant && secondTenant.email && secondTenant.password && secondTenant.deviceToken
 );
 
-function sessionFromCookies(setCookie: string, expectedTenant: string) {
-	const cookieHeader = setCookie.split(/, (?=[^;,]+=)/).map((cookie) => cookie.split(';')[0]).join('; ');
+function sessionFromCookies(setCookies: string[], expectedTenant: string) {
+	const cookieHeader = setCookies.map((cookie) => cookie.split(';')[0]).join('; ');
 	const token = cookieHeader.match(/(?:^|; )pragya_session=([^;]+)/)?.[1];
 	const csrf = cookieHeader.match(/(?:^|; )pragya_csrf=([^;]+)/)?.[1];
 	expect(token, 'login must set the signed session cookie').toBeTruthy();
@@ -54,7 +54,10 @@ async function login(api: Awaited<ReturnType<typeof playwrightRequest.newContext
 	const body = await response.json();
 	expect(body.authenticated).toBe(true);
 	expect(body.role).toBe('manager');
-	const auth = sessionFromCookies(response.headers()['set-cookie'], body.tenant_id);
+	const setCookies = response.headersArray()
+		.filter((header) => header.name.toLowerCase() === 'set-cookie')
+		.map((header) => header.value);
+	const auth = sessionFromCookies(setCookies, body.tenant_id);
 	return {
 		auth,
 		tenantId: body.tenant_id as string,
