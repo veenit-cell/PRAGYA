@@ -1,6 +1,6 @@
 # PRAGYA three-minute demonstration script
 
-**Recording state:** Script prepared; no video has been recorded. Final capture must use the preserved production URLs, not a temporary preview: frontend `https://pragya-web-seven.vercel.app/`, backend `https://pragya-api.vercel.app/`. Record only after the integrated API is healthy and the live workflow has passed. Use synthetic data, record locally for owner review, and do not publish without the owner's action. Independent audit status is PENDING.
+**Recording state:** A silent 2:59.92 production screen capture is available for owner review at the ignored local path `.local/secrets/PRAGYA-production-demo-verified-3min.webm`. It shows the authenticated manager risk and audit panels, public intake page, and Access page with live API readiness. Sampled frames at 0:05 and 2:55 were visually checked; the manager session remained active during capture. The recording does not narrate this full script, demonstrate a new intake submission, or show a provider delivery. Keep it local until owner review. The preserved frontend is `https://pragya-web-seven.vercel.app/` and API is `https://pragya-api.vercel.app/`. Independent audit status is PENDING.
 
 ## Timed walkthrough
 
