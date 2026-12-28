@@ -42,6 +42,25 @@ import { eligibleTeamCounsellors } from '../src/lib/utils/teamScope.ts';
 import { resolveClientIp } from '../src/lib/utils/clientIp.ts';
 import { POST as proxyPost } from '../src/routes/api/[...path]/+server.ts';
 import { getRiskStatusBadge } from '../src/lib/utils/riskStatus.ts';
+import { getPreviewProtectionHeaders } from './live/protection.ts';
+
+test('Vercel protection bypass headers are preview-only and opt-in', () => {
+	assert.deepEqual(getPreviewProtectionHeaders('https://pragya-web-seven.vercel.app', 'secret'), {});
+	assert.deepEqual(getPreviewProtectionHeaders('https://pragya-api-git-pr-1.vercel.app', 'secret'), {});
+	assert.deepEqual(getPreviewProtectionHeaders('https://pragya-web-git-pr-1.vercel.app', 'secret'), {});
+	assert.deepEqual(getPreviewProtectionHeaders('https://pragya-web-git-evil.vercel.app', 'secret'), {});
+	assert.deepEqual(getPreviewProtectionHeaders('http://127.0.0.1:4175', 'secret'), {});
+	assert.deepEqual(
+		getPreviewProtectionHeaders(
+			'https://pragya-web-git-pr-1-veenitramteke-3246s-projects.vercel.app',
+			'synthetic-test-secret'
+		),
+		{
+			'x-vercel-protection-bypass': 'synthetic-test-secret',
+			'x-vercel-set-bypass-cookie': 'true'
+		}
+	);
+});
 
 test('risk status badge distinguishes live API success from pending and synthetic preview', () => {
 	assert.deepEqual(
