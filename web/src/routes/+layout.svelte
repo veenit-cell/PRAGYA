@@ -56,7 +56,7 @@
 		'/communications': 'Communications',
 		'/team': 'Team queue',
 		'/analytics': 'Analytics',
-		'/risk': 'Advisory risk',
+		'/risk': 'AI Risk Intelligence',
 		'/audit': 'Audit activity',
 		'/settings': 'Settings & access',
 		'/team-lead': 'Team queue',
@@ -86,7 +86,7 @@
 		{ href: '/communications', path: '/communications', label: 'Communications', icon: 'comms' },
 		{ href: '/team', path: '/team', label: 'Team', icon: 'team' },
 		{ href: '/analytics', path: '/analytics', label: 'Analytics', icon: 'reports' },
-		{ href: '/risk', path: '/risk', label: 'AI risk', icon: 'reports' },
+		{ href: '/risk', path: '/risk', label: 'AI Risk Intelligence', icon: 'reports' },
 		{ href: '/audit', path: '/audit', label: 'Audit', icon: 'leads' },
 		{ href: '/settings', path: '/settings', label: 'Settings', icon: 'settings' }
 	];
@@ -395,7 +395,7 @@
 		justify-content: flex-start;
 		gap: 1rem;
 		padding: 1rem 0.75rem;
-		border-right: 1px solid var(--border);
+		border-right: 1px solid #1E293B;
 		align-self: stretch;
 		min-height: 100vh;
 	}
@@ -406,7 +406,7 @@
 		justify-content: space-between;
 		gap: 0.5rem;
 		padding: 0 0.25rem 1rem;
-		border-bottom: 1px solid var(--border);
+		border-bottom: 1px solid #1E293B;
 	}
 
 	.brand-lockup {
@@ -414,14 +414,14 @@
 		align-items: center;
 		gap: 0.65rem;
 		text-decoration: none;
-		color: var(--text);
+		color: #F8FAFC;
 	}
 
 	.brand-logo {
 		width: 34px;
 		height: 34px;
 		border-radius: 10px;
-		background: var(--primary);
+		background: #4338CA;
 		color: #FFFFFF;
 		display: grid;
 		place-items: center;
@@ -434,20 +434,20 @@
 		display: block;
 		font-size: 15px;
 		letter-spacing: 0.02em;
-		color: var(--text);
+		color: #F8FAFC;
 	}
 
 	.brand-copy span {
 		display: block;
 		font-size: 11px;
-		color: var(--text-muted);
+		color: #94A3B8;
 	}
 
 	.collapse-btn {
 		width: 28px;
 		height: 28px;
 		border-radius: 8px;
-		border: 1px solid var(--border);
+		border: 1px solid #334155;
 		background: transparent;
 		color: var(--sidebar-text);
 		display: grid;
@@ -456,8 +456,8 @@
 	}
 
 	.collapse-btn:hover {
-		background: var(--primary-soft);
-		color: var(--primary-ink);
+		background: #1E293B;
+		color: #F8FAFC;
 	}
 
 	.sidebar-nav {
@@ -481,13 +481,13 @@
 	}
 
 	.side-link:hover {
-		background: var(--primary-soft);
-		color: var(--primary-ink);
+		background: #1E293B;
+		color: #F8FAFC;
 	}
 
 	.side-link.active {
-		background: var(--primary-soft);
-		color: var(--primary-ink);
+		background: #26354C;
+		color: #F8FAFC;
 		font-weight: 600;
 	}
 
@@ -499,7 +499,7 @@
 
 	.sidebar-footer {
 		padding-top: 0.85rem;
-		border-top: 1px solid var(--border);
+		border-top: 1px solid #1E293B;
 		margin-top: auto;
 	}
 
@@ -509,7 +509,7 @@
 		gap: 0.65rem;
 		padding: 0.45rem;
 		border-radius: 10px;
-		background: var(--surface-subtle);
+		background: #172238;
 	}
 
 	.avatar-dot {
@@ -528,13 +528,13 @@
 	.user-meta strong {
 		display: block;
 		font-size: 12.5px;
-		color: var(--text);
+		color: #F8FAFC;
 	}
 
 	.user-meta span {
 		display: block;
 		font-size: 11px;
-		color: var(--text-muted);
+		color: #94A3B8;
 	}
 
 	.content-column {
@@ -544,6 +544,8 @@
 	}
 
 	.topbar {
+		position: sticky;
+		top: 0;
 		background: var(--card);
 		border-bottom: 1px solid var(--border);
 		z-index: 40;
@@ -781,7 +783,7 @@
 			right: 0;
 			bottom: 0;
 			background: var(--sidebar);
-			border-top: 1px solid var(--border);
+			border-top: 1px solid #1E293B;
 			padding: 0.35rem 0.25rem;
 			z-index: 120;
 		}
@@ -800,8 +802,8 @@
 		}
 
 		.mnav-link.active {
-			background: var(--primary-soft);
-			color: var(--primary-ink);
+			background: #26354C;
+			color: #FFFFFF;
 		}
 	}
 </style>

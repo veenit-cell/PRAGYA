@@ -19,7 +19,11 @@ async function installStub(page: import('@playwright/test').Page, role: 'counsel
     if (path === `/api/leads/${leadId}/timeline`) return json({items:[]});
     if (path === '/api/counsellors') return json({items:[]});
     if (path === '/api/manager/analytics') return json({total_leads:1, stage_counts:counts});
-    if (path === '/api/manager/risk') return json({items:[]});
+    if (path === '/api/manager/risk') return json({items:[{
+      id:'00000000-0000-4000-8000-000000000019', session_id:'00000000-0000-4000-8000-000000000020',
+      score:1, model_version:'synthetic-session-iforest-1.0.0', disposition:'open', created_at:'2026-12-28T09:15:00Z',
+      explanation:{advisory_only:true,production_calibrated:false,training_provenance:'synthetic_only',selection:'rules_only',source:'staff_session_window',rules:['high_record_view_count'],observed_deviations:{record_view_count:142}}
+    }]});
     if (path === '/api/manager/audit') return json({items:[]});
     if (path === '/api/health' || path === '/api/ready') return json({status:'ok', database:'connected'});
     return json({error:'not_found',message:'Not implemented in fixture'},404);
@@ -47,7 +51,7 @@ test('counsellor modules have distinct URLs and live-data states without preview
 test('manager analytics, risk and audit are separate authorized modules', async ({page}) => {
   await installStub(page,'manager');
   for (const [route, heading] of [
-    ['/analytics','Institutional analytics'], ['/risk','Advisory session risk'], ['/audit','Audit activity'], ['/settings','Settings & access']
+    ['/analytics','Institutional analytics'], ['/risk','AI Risk Intelligence'], ['/audit','Audit activity'], ['/settings','Settings & access']
   ]) {
     await page.goto(route);
     await expect(page.getByRole('heading',{level:1,name:heading})).toBeVisible();
@@ -58,6 +62,9 @@ test('manager analytics, risk and audit are separate authorized modules', async 
   await expect(page.getByRole('heading',{name:'Advisory Session Risk Review'})).toHaveCount(0);
   await page.goto('/risk');
   await expect(page.getByRole('heading',{name:'Advisory Session Risk Review'})).toBeVisible();
+  await expect(page.getByText('High Record View Count',{exact:true})).toBeVisible();
+  await expect(page.getByText('synthetic-session-iforest-1.0.0')).toBeVisible();
+  await expect(page.getByText('1 rule',{exact:true})).toBeVisible();
   await expect(page.getByRole('heading',{name:/Record-Level Audit Ledger/})).toHaveCount(0);
   await page.goto('/audit');
   await expect(page.getByRole('heading',{name:/Record-Level Audit Ledger/})).toBeVisible();

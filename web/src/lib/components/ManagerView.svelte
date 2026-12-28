@@ -118,20 +118,23 @@
 		riskApiConnected = false;
 		riskError = null;
 
-		const [leadsRes, analyticsRes, auditRes, riskRes] = await Promise.allSettled([
-			fetchLeads({ limit: 50, offset: 0 }),
-			fetchManagerAnalytics(),
-			fetchManagerAudit(20),
-			fetchManagerRisk()
+		const wantsFunnel = mode === 'all' || mode === 'analytics';
+		const wantsAudit = mode === 'all' || mode === 'audit';
+		const wantsRisk = mode === 'all' || mode === 'risk';
+		const [leadsRes, analyticsRes, auditRes, riskRes] = await Promise.all([
+			wantsFunnel ? Promise.allSettled([fetchLeads({ limit: 50, offset: 0 })]) : Promise.resolve(null),
+			wantsFunnel ? Promise.allSettled([fetchManagerAnalytics()]) : Promise.resolve(null),
+			wantsAudit ? Promise.allSettled([fetchManagerAudit(20)]) : Promise.resolve(null),
+			wantsRisk ? Promise.allSettled([fetchManagerRisk()]) : Promise.resolve(null)
 		]);
 
-		if (leadsRes.status === 'fulfilled') {
-			leads = leadsRes.value.items;
-			totalLeads = leadsRes.value.total_in_scope;
-		} else {
+		if (leadsRes?.[0]?.status === 'fulfilled') {
+			leads = leadsRes[0].value.items;
+			totalLeads = leadsRes[0].value.total_in_scope;
+		} else if (wantsFunnel) {
 			leads = [];
 			totalLeads = null;
-			const err = leadsRes.reason;
+			const err = leadsRes?.[0]?.status === 'rejected' ? leadsRes[0].reason : null;
 			if (err instanceof ApiClientError) {
 				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
 			}
@@ -141,22 +144,22 @@
 					: 'Unable to load tenant funnel.';
 		}
 
-		if (analyticsRes.status === 'fulfilled' && isValidAnalytics(analyticsRes.value)) {
-			analytics = analyticsRes.value;
+		if (analyticsRes?.[0]?.status === 'fulfilled' && isValidAnalytics(analyticsRes[0].value)) {
+			analytics = analyticsRes[0].value;
 			totalLeads = analytics.total_leads;
-		} else {
+		} else if (wantsFunnel) {
 			analytics = null;
-			const err = analyticsRes.status === 'rejected' ? analyticsRes.reason : null;
+			const err = analyticsRes?.[0]?.status === 'rejected' ? analyticsRes[0].reason : null;
 			analyticsError = err instanceof ApiClientError
 				? `Full aggregate unavailable (HTTP ${err.status}). Showing loaded records only.`
 				: 'Full aggregate unavailable. Showing loaded records only.';
 		}
 
-		if (auditRes.status === 'fulfilled') {
-			auditEvents = auditRes.value.items;
-		} else {
+		if (auditRes?.[0]?.status === 'fulfilled') {
+			auditEvents = auditRes[0].value.items;
+		} else if (wantsAudit) {
 			auditEvents = [];
-			const err = auditRes.reason;
+			const err = auditRes?.[0]?.status === 'rejected' ? auditRes[0].reason : null;
 			if (err instanceof ApiClientError) {
 				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
 			}
@@ -168,15 +171,15 @@
 						: 'Unable to load audit events.';
 		}
 
-		if (riskRes.status === 'fulfilled') {
-			riskEvents = riskRes.value.items;
-			riskEvaluation = riskRes.value.evaluation ?? null;
+		if (riskRes?.[0]?.status === 'fulfilled') {
+			riskEvents = riskRes[0].value.items;
+			riskEvaluation = riskRes[0].value.evaluation ?? null;
 			riskApiConnected = true;
-		} else {
+		} else if (wantsRisk) {
 			riskEvents = [];
 			riskEvaluation = null;
 			riskApiConnected = false;
-			const err = riskRes.reason;
+			const err = riskRes?.[0]?.status === 'rejected' ? riskRes[0].reason : null;
 			if (err instanceof ApiClientError) {
 				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
 			}

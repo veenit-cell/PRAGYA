@@ -170,3 +170,13 @@ This section supersedes preceding historical unchecked items about API recovery,
 - [ ] Run normal-browser end-to-end acceptance for each canonical route using the approved synthetic account and live backend through a preview deployment. Record persistence, 401/403 and role behavior in `docs/ui/ACCEPTANCE_MATRIX.md`.
 - [x] Push commit `7772aaad023597d4033dd21849a9ff7330f3eef3` to `feat/frontend-ux-recovery`; draft PR #2 targets the integrated release. Existing `pragya-web` Vercel Git preview deployment `7t2eyUXfdXApvjnD28gRL4HqyXtk` reports success. Production remains unchanged.
 - [ ] Preview browser acceptance is blocked because the preview redirects this runner to Vercel SSO on every path. Obtain authorized project access for this runner or have the owner test the protected preview. GitHub authentication alone is insufficient.
+
+## 2026-12-28 — Stitch risk design adaptation
+
+- [x] Inspect supplied `stitch_pragya_education_crm_platform/code.html` and `screen.png` (the supplied item is an extracted directory; no ZIP archive is present in this checkout).
+- [x] Extend Stitch's navy/indigo, compact header, card, table, field and spacing language across the shared SvelteKit shell and CRM surfaces.
+- [x] Redesign AI Risk Intelligence around existing risk events, rule counts, model version, explanations and dispositions. Omit the Stitch's sample staff identities, severity bands, 24-hour chart, audit ID and unprovided session/global totals.
+- [x] Restrict manager page requests to each page's displayed backend resource. Risk requests risk events; Audit requests audit events; Analytics requests funnel aggregate and bounded leads.
+- [x] Fresh checks on this revision: `npm.cmd run build` PASS; `svelte-check --tsconfig .svelte-kit/tsconfig.local.json` 0 errors/0 warnings; Node tests 28/28; Edge Playwright desktop/mobile route/auth suite 8/8. Local Playwright API responses are isolated fixtures.
+- [ ] Ordinary-browser test against the existing Vercel preview remains blocked by Vercel SSO. Production and backend deployments remain untouched.
+- [ ] Communications composer awaits a tenant-scoped backend channel-consent read contract; until then the UI blocks actions whose consent cannot be verified.

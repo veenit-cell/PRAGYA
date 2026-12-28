@@ -126,3 +126,10 @@
 - Remove the runtime UI Preview setter and switch. Historical fixtures remain under tests and unreachable legacy branches; they must not replace failed API responses.
 - The Rust action endpoint requires a granted admissions counselling consent row even for `walk_in`, while the lead detail response exposes no consent. Disable action submission whenever consent is unverified rather than encourage requests that fail with 403. Ask Codex 1 for a tenant-scoped read contract in the shared handoff; do not weaken the backend rule.
 - Treat current local stubbed Playwright checks as route and UI evidence only. Live functionality and visual acceptance require the approved ordinary browser against a deployed preview; production remains untouched until owner approval.
+
+## 2026-12-28 — Stitch design integration
+
+- Extend the supplied AI Risk screen's navy sidebar, indigo selection/action color, neutral content surface, compact typography, bordered cards and table rhythm through the existing SvelteKit shell and component styles. Do not import the HTML/Tailwind runtime or add dependencies.
+- Preserve actual API boundaries. Build only loaded-event counts and display server-provided rule counts, version, explanation and disposition. Do not draw the sample trend, invent severity categories or expose example staff names/audit references that the API does not return.
+- Give each manager module only its own request set. Keep team, lead, pipeline, task, communication and authentication adapters on their existing contracts. Unknown consent stays blocked until a tenant-scoped backend contract exposes it.
+- Keep the preview explicit and test-only. An unavailable API renders its existing loading/error/empty state; demo/sample fixture metrics are not substituted silently.
