@@ -1,5 +1,6 @@
 <script lang="ts">
 	import StatusState from '#lib/components/StatusState.svelte';
+	import { getRiskStatusBadge } from '#lib/utils/riskStatus.ts';
 	import type {
 		RiskDispositionUpdateValue,
 		RiskEvaluationSummary,
@@ -9,6 +10,7 @@
 	let {
 		events,
 		evaluation = null,
+		apiConnected = false,
 		loading = false,
 		errorMessage = null,
 		previewMode = false,
@@ -20,6 +22,7 @@
 	}: {
 		events: RiskEvent[];
 		evaluation?: RiskEvaluationSummary | null;
+		apiConnected?: boolean;
 		loading?: boolean;
 		errorMessage?: string | null;
 		previewMode?: boolean;
@@ -46,6 +49,7 @@
 	let isDenied = $derived(
 		Boolean(errorMessage && (errorMessage.startsWith('HTTP 401:') || errorMessage.startsWith('HTTP 403:')))
 	);
+	let statusBadge = $derived(getRiskStatusBadge({ apiConnected, evaluation, previewMode }));
 
 	function explanationRows(exp: Record<string, unknown>): Array<[string, string]> {
 		return Object.entries(exp).filter(([k]) => k !== 'lead_id' && k !== 'student_id').map(([k, v]) => [
@@ -71,13 +75,9 @@
 				action or student scoring.
 			</p>
 		</div>
-		{#if evaluation?.rules_fallback}
-			<span class="badge badge-warn">Rules-Only Fallback</span>
-		{:else if evaluation}
-			<span class="badge badge-accent">Model: {evaluation.model_version}</span>
-		{:else}
-			<span class="badge">Model Status: {previewMode ? 'Preview Fixture' : 'Pending Backend'}</span>
-		{/if}
+		<span class={['badge', statusBadge.tone === 'warn' && 'badge-warn', statusBadge.tone === 'accent' && 'badge-accent']}>
+			{statusBadge.label}
+		</span>
 	</div>
 
 	{#if loading}

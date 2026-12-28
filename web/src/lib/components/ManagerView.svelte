@@ -46,6 +46,7 @@
 
 	let riskEvents = $state<RiskEvent[]>([]);
 	let riskEvaluation = $state<RiskEvaluationSummary | null>(null);
+	let riskApiConnected = $state(false);
 	let riskError = $state<string | null>(null);
 	let updatingRiskId = $state<string | null>(null);
 	let dispositionFeedback = $state<string | null>(null);
@@ -103,6 +104,7 @@
 			auditError = null;
 			riskEvents = workspaceUi.previewRiskEvents;
 			riskEvaluation = OFFLINE_SYNTHETIC_EVALUATION;
+			riskApiConnected = false;
 			riskError = null;
 			return;
 		}
@@ -112,6 +114,7 @@
 		leadsError = null;
 		analyticsError = null;
 		auditError = null;
+		riskApiConnected = false;
 		riskError = null;
 
 		const [leadsRes, analyticsRes, auditRes, riskRes] = await Promise.allSettled([
@@ -167,9 +170,11 @@
 		if (riskRes.status === 'fulfilled') {
 			riskEvents = riskRes.value.items;
 			riskEvaluation = riskRes.value.evaluation ?? null;
+			riskApiConnected = true;
 		} else {
 			riskEvents = [];
 			riskEvaluation = null;
+			riskApiConnected = false;
 			const err = riskRes.reason;
 			if (err instanceof ApiClientError) {
 				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
@@ -430,6 +435,7 @@
 	<RiskReviewPanel
 		events={riskEvents}
 		evaluation={riskEvaluation}
+		apiConnected={riskApiConnected}
 		{loading}
 		errorMessage={riskError}
 		previewMode={workspaceUi.previewMode}
