@@ -192,12 +192,12 @@ test('canDispatchChannel enforces contact availability and withdrawn consent', (
 	assert.equal(canDispatchChannel('email', true, false, { email: 'granted' }).ok, false);
 	assert.equal(canDispatchChannel('whatsapp', true, true, { whatsapp: 'withdrawn' }).ok, false);
 	assert.equal(canDispatchChannel('whatsapp', true, true, { whatsapp: 'granted' }).ok, true);
-	assert.equal(consentForChannel('walk_in', {}), 'granted');
+	assert.equal(consentForChannel('walk_in', {}), 'unknown');
 	assert.equal(consentForChannel('sms', {}), 'unknown');
 	assert.equal(consentForChannel('sms', { sms: 'pending' }), 'pending');
-	assert.equal(canDispatchChannel('sms', true, true, {}).ok, true);
-	assert.equal(canDispatchChannel('sms', true, true, { sms: 'pending' }).ok, true);
-	assert.equal(canDispatchChannel('walk_in', false, false, {}).ok, true);
+	assert.equal(canDispatchChannel('sms', true, true, {}).ok, false);
+	assert.equal(canDispatchChannel('sms', true, true, { sms: 'pending' }).ok, false);
+	assert.equal(canDispatchChannel('walk_in', false, false, {}).ok, false);
 });
 
 test('logoutStaff propagates server errors instead of reporting silent sign-out', async () => {

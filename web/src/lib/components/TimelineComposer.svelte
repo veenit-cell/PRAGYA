@@ -148,7 +148,7 @@
 											: ''
 								]}
 							>
-								{ch.avail.ok ? `Consent: ${ch.consent}` : 'Unavailable'}
+				{ch.consent === 'unknown' ? 'Consent unverified' : `Consent: ${ch.consent}`}
 							</span>
 						</span>
 					</button>

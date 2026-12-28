@@ -147,3 +147,36 @@ This section supersedes preceding historical unchecked items about API recovery,
 - [x] Codex 1 reports current authorized-runner Core 1/1 and Risk 1/1; Codex 2 also ran authenticated production Core 1/1, Risk 1/1 and a consented simulated action/replay/timeline contract check.
 - [x] Verified production demonstration recording is at the protected local path .local/secrets/PRAGYA-production-demo-verified-3min.webm; metadata is 2:59.92, 1280x720, silent. Owner content review remains pending.
 - [ ] Independent audit remains PENDING. Requirement-specific limitations and partial statuses are in REQUIREMENTS_TRACEABILITY.md.
+## 2026-12-28 — Frontend browser usability recovery (preview branch)
+
+- [x] Create isolated `feat/frontend-ux-recovery` worktree from pushed release commit `6503c54`.
+- [x] Capture fresh production screenshots for `/`, `/access`, `/team-lead`, `/manager`, `/intake`, plus authenticated synthetic manager and counsellor states. Private baseline captures are outside Git in `.local/frontend-ux-evidence`.
+- [x] Confirm normal-browser synthetic manager login HTTP 200, session after reload, manager analytics HTTP 200, audit/risk sections, and sign-out HTTP 204. Synthetic counsellor login HTTP 200 reached the workspace; the lead queue was still loading at capture, so its completed read remains to verify in preview.
+- [x] Add a dedicated `/login`, guard protected routes before rendering CRM data, route users to their role dashboard, clarify administrator-issued device token and approved-network requirements, improve 401/403 feedback, and retain a valid session after route-level 403.
+- [x] Refresh neutral design tokens, sidebar icons, analytics funnel presentation and readable risk explanations without changing API contracts or AI values.
+- [x] Local build PASS; worktree-local Svelte check PASS (0 errors/warnings); Node frontend tests PASS (28/28). Browser regression had 12/20 pass before adapting old tests to the new guard; the 10 affected workflow cases then passed 10/10. Run one final full suite after all edits.
+- [ ] Capture final after screenshots and validate the preview in a normal browser from the approved network and enrolled device.
+- [ ] Deploy preview to the existing `pragya-web` project; Vercel CLI on this runner is logged out. Git-based preview or approved Vercel access is required. Do not promote to production before owner review.
+- [ ] Administrator device provisioning remains outside the browser because the backend exposes no enrollment endpoint. See shared `FRONTEND_AUTH_ONBOARDING_HANDOFF.md` for Codex 1 confirmation request.
+
+## 2026-12-28 — Functional route reconstruction (current branch)
+
+- [x] Audit route/component/API mapping in `docs/ui/ROUTE_API_MATRIX.md`; identify legacy hash links, combined manager page and guest workspace rendering.
+- [x] Add distinct canonical routes for dashboard, leads/detail, pipeline, tasks, communications, team, analytics, risk, audit, settings and login; redirect legacy combined routes.
+- [x] Remove visible UI Preview control and make preview state immutable false. API failures continue to show errors; no automatic fixture substitution.
+- [x] Fail closed on unknown or pending channel consent. Backend does not return consent status in lead detail, so live communication writes remain blocked in this UI pending the scoped consent contract in the shared handoff.
+- [x] Build PASS; Svelte diagnostics 0 errors/0 warnings; full Node tests 28/28; route/auth browser tests 8/8 with isolated API stubs. These are local checks, not live CRM acceptance.
+- [x] Preserve obsolete preview E2E test as a historical fixture under `web/tests/legacy/`; it is excluded from the current browser suite.
+- [ ] Run normal-browser end-to-end acceptance for each canonical route using the approved synthetic account and live backend through a preview deployment. Record persistence, 401/403 and role behavior in `docs/ui/ACCEPTANCE_MATRIX.md`.
+- [x] Push commit `7772aaad023597d4033dd21849a9ff7330f3eef3` to `feat/frontend-ux-recovery`; draft PR #2 targets the integrated release. Existing `pragya-web` Vercel Git preview deployment `7t2eyUXfdXApvjnD28gRL4HqyXtk` reports success. Production remains unchanged.
+- [ ] Preview browser acceptance is blocked because the preview redirects this runner to Vercel SSO on every path. Obtain authorized project access for this runner or have the owner test the protected preview. GitHub authentication alone is insufficient.
+
+## 2026-12-28 — Stitch risk design adaptation
+
+- [x] Inspect supplied `stitch_pragya_education_crm_platform/code.html` and `screen.png` (the supplied item is an extracted directory; no ZIP archive is present in this checkout).
+- [x] Extend Stitch's navy/indigo, compact header, card, table, field and spacing language across the shared SvelteKit shell and CRM surfaces.
+- [x] Redesign AI Risk Intelligence around existing risk events, rule counts, model version, explanations and dispositions. Omit the Stitch's sample staff identities, severity bands, 24-hour chart, audit ID and unprovided session/global totals.
+- [x] Restrict manager page requests to each page's displayed backend resource. Risk requests risk events; Audit requests audit events; Analytics requests funnel aggregate and bounded leads.
+- [x] Fresh checks on this revision: `npm.cmd run build` PASS; `svelte-check --tsconfig .svelte-kit/tsconfig.local.json` 0 errors/0 warnings; Node tests 28/28; Edge Playwright desktop/mobile route/auth suite 8/8. Local Playwright API responses are isolated fixtures.
+- [ ] Ordinary-browser test against the existing Vercel preview remains blocked by Vercel SSO. Production and backend deployments remain untouched.
+- [ ] Communications composer awaits a tenant-scoped backend channel-consent read contract; until then the UI blocks actions whose consent cannot be verified.

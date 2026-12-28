@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import {
 		ApiClientError,
 		fetchHealth,
@@ -9,9 +10,9 @@
 	} from '#lib/api/client.ts';
 	import ConfirmModal from '#lib/components/ConfirmModal.svelte';
 	import StatusState from '#lib/components/StatusState.svelte';
-	import { SYNTHETIC_SESSIONS, formatOwnerLabel } from '#lib/preview/synthetic.ts';
 	import { workspaceUi } from '#lib/stores/workspace.svelte.ts';
 	import type { HealthPayload } from '#lib/types.ts';
+	let { loginOnly = false }: { loginOnly?: boolean } = $props();
 
 	let email = $state('');
 	let password = $state('');
@@ -52,7 +53,7 @@
 		}
 		loggingIn = true;
 		try {
-			const res = await loginStaff(tenantSlug.trim(), email.trim(), password, deviceToken);
+			const res = await loginStaff(tenantSlug.trim(), email.trim(), password, deviceToken.trim());
 			password = '';
 			deviceToken = '';
 			const rawRole = typeof res.role === 'string' ? res.role : null;
@@ -62,18 +63,22 @@
 					: null;
 			workspaceUi.setSessionAuthenticated(role, 'Authenticated on enrolled device & network.');
 			loginMessage = 'Staff session established via secure cookie.';
+			if (role === 'manager') await goto('/analytics');
+			else if (role === 'team_lead') await goto('/team');
+			else await goto('/dashboard');
 		} catch (err) {
 			password = '';
 			deviceToken = '';
 			if (err instanceof ApiClientError) {
 				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
 			}
-			loginError =
-				err instanceof ApiClientError && (err.status === 404 || err.status === 501)
-					? 'Staff authentication endpoint pending Phase 3 backend implementation.'
-					: err instanceof ApiClientError
-						? `HTTP ${err.status}: ${err.message}`
-						: 'Unable to reach /api/auth/login.';
+			loginError = err instanceof ApiClientError
+				? err.status === 401
+					? 'Sign-in failed. Check your tenant, email and password, then try again.'
+					: err.status === 403
+						? 'Access denied. Use your enrolled device token and approved office network, or contact your administrator.'
+						: `Sign-in failed (HTTP ${err.status}): ${err.message}`
+				: 'Unable to reach the authentication service. Check your connection and try again.';
 		} finally {
 			loggingIn = false;
 		}
@@ -92,10 +97,7 @@
 					workspaceUi.clearSession('unauthenticated', err.message);
 					loginError = `HTTP 401: ${err.message}`;
 				} else {
-					loginError =
-						err.status === 404 || err.status === 501
-							? 'Server sign-out endpoint pending Phase 3 contract/backend implementation (session state unchanged).'
-							: `Sign-out failed (HTTP ${err.status}): ${err.message}`;
+					loginError = `Sign-out failed (HTTP ${err.status}): ${err.message}`;
 				}
 			} else {
 				loginError = 'Unable to reach /api/auth/logout; server session may remain active.';
@@ -104,22 +106,30 @@
 	}
 
 	onMount(() => {
-		runHealthCheck();
+		if (!loginOnly) runHealthCheck();
 	});
 </script>
 
-<div class="access-grid">
+<div class={['access-grid', loginOnly && 'login-only']}>
 	<section class="card" aria-labelledby="login-heading">
-		<h2 id="login-heading">Staff Sign-In &amp; Device Gate</h2>
+		<h2 id="login-heading">Sign in to your workspace</h2>
 		<p class="muted caption">
 			Staff routes require an authenticated account membership, an enrolled office device token, and
 			approved source network.
 		</p>
+		<p class="muted caption">Need access? Ask your organization administrator to enroll your device and provide its token through the approved private channel. Connect through the approved office network before signing in. This page cannot enroll a device.</p>
 
+		{#if workspaceUi.sessionStatus === 'authenticated' && !loginOnly}
+			<div class="signed-in-summary" role="status">
+				<strong>Signed in as {workspaceUi.sessionRole ?? 'staff'}</strong>
+				<p>Your session is active on this enrolled device and approved network.</p>
+				<button type="button" class="btn btn-secondary" onclick={() => (showLogoutModal = true)}>Sign Out</button>
+			</div>
+		{:else}
 		<form class="login-form" onsubmit={handleLogin}>
 			<div class="field">
 				<label for="tenant-slug">Tenant</label>
-				<input id="tenant-slug" bind:value={tenantSlug} placeholder="your-tenant-slug" disabled={loggingIn} />
+				<input id="tenant-slug" bind:value={tenantSlug} autocomplete="organization" placeholder="Organization slug" required disabled={loggingIn} />
 			</div>
 			<div class="field">
 				<label for="staff-email">Staff Email</label>
@@ -127,13 +137,16 @@
 					id="staff-email"
 					type="email"
 					bind:value={email}
-					placeholder="counsellor.n1@demo.example.org"
+					placeholder="name@organization.example"
+					autocomplete="username"
+					required
 					disabled={loggingIn}
 				/>
 			</div>
 			<div class="field">
 				<label for="device-token">Enrolled Device Token</label>
-				<input id="device-token" type="password" bind:value={deviceToken} autocomplete="off" disabled={loggingIn} />
+				<input id="device-token" type="password" bind:value={deviceToken} autocomplete="off" autocapitalize="off" spellcheck="false" required disabled={loggingIn} />
+				<p class="muted caption">Paste the 64-character token issued for your enrolled device.</p>
 			</div>
 			<div class="field">
 				<label for="staff-password">Password</label>
@@ -142,6 +155,7 @@
 					type="password"
 					bind:value={password}
 					autocomplete="current-password"
+					required
 					disabled={loggingIn}
 				/>
 			</div>
@@ -149,13 +163,9 @@
 				<button type="submit" class="btn btn-primary" disabled={loggingIn}>
 					{loggingIn ? 'Signing in...' : 'Sign In'}
 				</button>
-				{#if workspaceUi.sessionStatus === 'authenticated'}
-					<button type="button" class="btn btn-secondary" onclick={() => (showLogoutModal = true)}>
-						Sign Out
-					</button>
-				{/if}
 			</div>
 		</form>
+		{/if}
 
 		{#if workspaceUi.sessionStatus === 'expired' || workspaceUi.sessionStatus === 'revoked'}
 			<div class="feedback">
@@ -181,6 +191,7 @@
 		</p>
 	</section>
 
+	{#if !loginOnly}
 	<section class="card" aria-labelledby="health-heading">
 		<div class="head-row">
 			<div>
@@ -208,7 +219,7 @@
 				</div>
 				<div>
 					<dt>Service &amp; Version</dt>
-					<dd>{healthData.service ?? 'pragya-api'} {healthData.version ?? '—'}</dd>
+					<dd>{healthData.service ?? 'pragya-api'} {healthData.version ?? 'â€”'}</dd>
 				</div>
 			</dl>
 		{/if}
@@ -247,51 +258,8 @@
 			</dl>
 		</div>
 	</section>
-
-	{#if workspaceUi.previewMode}
-		<section class="card preview-sessions-card" aria-labelledby="preview-sessions-heading">
-			<div class="head-row">
-				<div>
-					<h2 id="preview-sessions-heading">Simulated Sessions &amp; Device Compliance</h2>
-					<p class="muted caption">
-						Preview fixture summary from `demo_master.json`: {workspaceUi.previewDashboardMetrics.approved_devices}
-						of {workspaceUi.previewDashboardMetrics.total_devices} devices approved ({(
-							workspaceUi.previewDashboardMetrics.device_compliance * 100
-						).toFixed(1)}%).
-					</p>
-				</div>
-				<span class="badge badge-warn">Simulated Preview Only</span>
-			</div>
-			<div class="session-table-wrap">
-				<table class="session-table">
-					<thead>
-						<tr>
-							<th>Session</th>
-							<th>Staff</th>
-							<th>Device</th>
-							<th>Masked IP</th>
-							<th>Outcome</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each SYNTHETIC_SESSIONS.slice(0, 8) as s (s.id)}
-							<tr>
-								<td class="mono">{s.id}</td>
-								<td>{formatOwnerLabel(s.user_id)}</td>
-								<td class="mono">{s.device_id}</td>
-								<td class="mono">{s.ip_masked}</td>
-								<td>
-									<span class={['badge', s.outcome === 'authorized' ? 'badge-ok' : 'badge-err']}>
-										{s.outcome}
-									</span>
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-		</section>
 	{/if}
+
 </div>
 
 <ConfirmModal
@@ -312,6 +280,10 @@
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 1.25rem;
 		align-items: start;
+	}
+
+	.access-grid.login-only {
+		grid-template-columns: minmax(0, 540px);
 	}
 
 	@media (max-width: 900px) {
@@ -341,6 +313,8 @@
 		flex-direction: column;
 		gap: 0.85rem;
 	}
+	.signed-in-summary { display: grid; justify-items: start; gap: .75rem; margin-top: 1rem; padding: 1rem; background: var(--primary-soft); border-radius: 10px; }
+	.signed-in-summary p { margin: 0; color: var(--text-muted); }
 
 	.feedback {
 		margin: 0.85rem 0 0;
@@ -390,41 +364,5 @@
 		margin-top: 1.15rem;
 		padding-top: 1rem;
 		border-top: 1px solid var(--border);
-	}
-
-	.preview-sessions-card {
-		grid-column: 1 / -1;
-	}
-
-	.session-table-wrap {
-		margin-top: 0.9rem;
-		overflow-x: auto;
-		border: 1px solid var(--border);
-		border-radius: 12px;
-	}
-
-	.session-table {
-		width: 100%;
-		border-collapse: collapse;
-		font-size: 13px;
-	}
-
-	.session-table th,
-	.session-table td {
-		text-align: left;
-		padding: 0.6rem 0.75rem;
-		border-bottom: 1px solid var(--border);
-	}
-
-	.session-table th {
-		background: var(--bg);
-		font-size: 12px;
-		color: var(--muted);
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-	}
-
-	.mono {
-		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 	}
 </style>

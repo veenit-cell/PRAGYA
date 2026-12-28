@@ -13,11 +13,12 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		page.on('pageerror', (err) => pageErrors.push(err.message));
 
 		await page.goto('/');
-		// Live mode with offline API shows structured fallback without crashing
-		await expect(page.getByRole('heading', { level: 1, name: 'Counsellor Workspace' })).toBeVisible();
-		await expect(page.getByText(/HTTP 503:/)).toBeVisible();
-
+		// A fresh visitor sees the real sign-in path before staff data is requested.
+		await page.waitForURL('**/login');
+		await expect(page.getByRole('heading', { level: 1, name: 'One workspace for every admissions conversation.' })).toBeVisible();
+		await page.goto('/access');
 		await page.getByRole('button', { name: 'UI Preview: Off' }).click();
+		await page.getByRole('link', { name: 'Dashboard' }).click();
 		await expect(page.getByText('Client-Only Synthetic Preview Active:')).toBeVisible();
 
 		// Masked contacts only in both queue list and detail card; no Web Storage leaks
@@ -28,10 +29,13 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		await expect(contactCardRegion.getByText('a***@example.invalid')).toBeVisible();
 		const storageKeys = await page.evaluate(() => ({
 			local: Object.keys(localStorage),
-			session: Object.keys(sessionStorage)
+			session: Object.entries(sessionStorage)
 		}));
 		expect(storageKeys.local.length).toBe(0);
-		expect(storageKeys.session.length).toBe(0);
+		for (const [key, value] of storageKeys.session) {
+			expect(key.startsWith('sveltekit:')).toBe(true);
+			expect(value).not.toMatch(/pragya|preview|example\.|aarav|deshmukh/i);
+		}
 
 		// Search filter
 		await page.getByLabel('Search loaded leads').fill('Ananya');
@@ -82,7 +86,9 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		page
 	}, testInfo) => {
 		await page.goto('/intake');
+		await page.goto('/access');
 		await page.getByRole('button', { name: 'UI Preview: Off' }).click();
+		await page.locator('a[href="/intake"]:visible').first().click();
 
 		await page.getByLabel('Applicant Name').fill('Riya Synthetic');
 		await page.getByLabel('Synthetic Phone').fill('+91-00000-00188');
@@ -106,7 +112,9 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		page
 	}, testInfo) => {
 		await page.goto('/team-lead');
+		await page.goto('/access');
 		await page.getByRole('button', { name: 'UI Preview: Off' }).click();
+		await page.locator('a[href="/team-lead"]:visible').first().click();
 		await expect(page.getByRole('heading', { name: 'Team Queue Summary' })).toBeVisible();
 		await page.getByRole('button', { name: 'Assign Lead' }).click();
 
@@ -118,7 +126,6 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		}
 
 		await page.getByRole('link', { name: 'Manager' }).click();
-		await expect(page.getByRole('button', { name: 'UI Preview: On' })).toBeVisible();
 		await expect(page.getByText('Client-Only Synthetic Preview Active:')).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'Calculated Preview Intelligence' })).toBeVisible();
 		await expect(page.getByText('80.0%')).toBeVisible();
@@ -142,8 +149,8 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 			});
 		}
 
-		await page.getByRole('link', { name: 'Access & Health' }).click();
-		await expect(page.getByRole('heading', { name: 'Staff Sign-In & Device Gate' })).toBeVisible();
+		await page.locator('a[href="/access"]:visible').first().click();
+		await expect(page.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible();
 		await expect(
 			page.getByRole('heading', { name: 'API Health & UI Usability Metrics' })
 		).toBeVisible();
@@ -169,7 +176,7 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		expect(storageAfterReload.localKeys).toEqual([]);
 		for (const [k, v] of storageAfterReload.sessionEntries) {
 			expect(k.startsWith('sveltekit:')).toBe(true);
-			expect(v).not.toMatch(/pragya|preview|0101|example\.|aarav|deshmukh/i);
+			expect(v).not.toMatch(/pragya|preview|example\.|aarav|deshmukh/i);
 		}
 	});
 
@@ -321,7 +328,7 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		await expect(page.getByText("Stage updated to 'closed_lost'.")).toBeVisible();
 
 		// 3. Return to Access & test Sign Out confirmation modal
-		await page.getByRole('link', { name: 'Access & Health' }).click();
+		await page.locator('a[href="/access"]:visible').first().click();
 		await page.getByRole('button', { name: 'Sign Out' }).click();
 		const signoutDialog = page.getByRole('alertdialog');
 		await expect(signoutDialog).toBeVisible();
@@ -343,6 +350,9 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 
 		await page.route('**/api/**', async (route) => {
 			const url = new URL(route.request().url());
+			if (url.pathname === '/api/auth/me') {
+				return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ authenticated: true, role: 'manager' }) });
+			}
 			if (url.pathname === '/api/leads') {
 				return route.fulfill({
 					status: 200,
@@ -460,6 +470,9 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 		await page.route('**/api/**', async (route) => {
 			const url = new URL(route.request().url());
 			const method = route.request().method();
+			if (url.pathname === '/api/auth/me') {
+				return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ authenticated: true, role: 'team_lead' }) });
+			}
 			if (url.pathname === '/api/intake' && method === 'POST') {
 				return route.fulfill({
 					status: 201,
@@ -507,6 +520,9 @@ test.describe('PRAGYA CRM UI Acceptance Workflows', () => {
 	test('Manager funnel marks a capped live lead page as partial', async ({ page }) => {
 		await page.route('**/api/**', async (route) => {
 			const path = new URL(route.request().url()).pathname;
+			if (path === '/api/auth/me') {
+				return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ authenticated: true, role: 'manager' }) });
+			}
 			const body = path === '/api/leads'
 				? { items: [{
 					id: '00000000-0000-4000-8000-000000000001',

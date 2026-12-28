@@ -1,5 +1,9 @@
 # `PRAGYA CRM` Design System Specification (`DESIGN.md`)
 
+## 2026-12-28 frontend recovery revision
+
+The Stitch risk screen is the visual reference for this recovery branch: midnight navy navigation (`#0F172A`), indigo actions (`#4338CA`), a cool off-white workspace, white bordered surfaces, compact typography, and restrained spacing. These tokens apply across the SvelteKit shell, forms, tables, lead/task cards, analytics, team and risk pages. Keep the interface an admissions workspace rather than a security console. Stitch's named staff, trend, severity and session totals are not backend fields and are omitted. Risk summaries use only the returned event page, the score is displayed as a count of triggered rules, and rule explanations are read from the event payload. A dedicated responsive `/login` remains the staff entry; protected routes keep server authentication and role checks. No synthetic metric is substituted for a failed live request. The production release remains unchanged until owner preview review.
+
 Synthesized for Svelte 5 + SvelteKit 2 + vanilla CSS (`web/src/app.css`) following `UI_UX.md`, `ARCHITECTURE.md`, and `AGENTS.md` (calm desktop-first admissions workspace, WCAG AA `>= 4.5:1` contrast, zero raw PII exposure).
 
 ---

@@ -112,3 +112,24 @@
 - The local Vercel CLI login expiry does not block current release verification; Codex 1 deployed the verified source using the approved Vercel context. Do not create or relink projects.
 - Use the owner-review demo artifact PRAGYA-production-demo-verified-3min.webm (2:59.92, silent) as the final recording; the earlier 3:12 raw capture is not the selected submission artifact.
 - Keep independent audit PENDING and retain stated limits on exhaustive security evidence and production model calibration.
+## 2026-12-28 — Browser entry and preview design decision
+
+- Route guests to a dedicated `/login` after the existing `/auth/me` check. Protected pages render only a neutral access-check state until a valid server session is confirmed. Public intake and system access remain reachable without a staff session.
+- Keep password, enrolled-device token, signed client IP, HttpOnly session cookie and CSRF behavior on existing APIs. No browser self-enrollment or synthetic credentials are added. Administrator enrollment instructions are explicit while Codex 1 confirms the supported provisioning process.
+- Treat a route-level 403 as a permission denial, preserving a valid staff session; continue to treat revoked device or network denial as access loss. Preview fixtures stay explicit, in memory and visibly labeled.
+- New visuals use neutral surfaces, restrained blue accents, accessible focus styles, compact navigation icons, a server-derived funnel and formatted explanation values. No analytics or AI values are synthesized for live mode.
+- Production stays at the accepted release until a preview is tested and the owner approves promotion.
+
+## 2026-12-28 — Canonical CRM routes and consent decision
+
+- Use separate URLs and scoped components for each module. Retire the legacy combined `/manager`, `/team-lead` and `/access` views through redirects. Keep `/intake` public and all other CRM modules behind the real `/auth/me` session check.
+- Remove the runtime UI Preview setter and switch. Historical fixtures remain under tests and unreachable legacy branches; they must not replace failed API responses.
+- The Rust action endpoint requires a granted admissions counselling consent row even for `walk_in`, while the lead detail response exposes no consent. Disable action submission whenever consent is unverified rather than encourage requests that fail with 403. Ask Codex 1 for a tenant-scoped read contract in the shared handoff; do not weaken the backend rule.
+- Treat current local stubbed Playwright checks as route and UI evidence only. Live functionality and visual acceptance require the approved ordinary browser against a deployed preview; production remains untouched until owner approval.
+
+## 2026-12-28 — Stitch design integration
+
+- Extend the supplied AI Risk screen's navy sidebar, indigo selection/action color, neutral content surface, compact typography, bordered cards and table rhythm through the existing SvelteKit shell and component styles. Do not import the HTML/Tailwind runtime or add dependencies.
+- Preserve actual API boundaries. Build only loaded-event counts and display server-provided rule counts, version, explanation and disposition. Do not draw the sample trend, invent severity categories or expose example staff names/audit references that the API does not return.
+- Give each manager module only its own request set. Keep team, lead, pipeline, task, communication and authentication adapters on their existing contracts. Unknown consent stays blocked until a tenant-scoped backend contract exposes it.
+- Keep the preview explicit and test-only. An unavailable API renders its existing loading/error/empty state; demo/sample fixture metrics are not substituted silently.

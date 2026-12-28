@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import {
 		ApiClientError,
 		clearDuplicateReview,
@@ -33,6 +34,9 @@
 		type TaskSummary,
 		type TimelineInteraction
 	} from '#lib/types.ts';
+
+	type WorkspaceMode = 'all' | 'leads' | 'detail' | 'pipeline' | 'tasks' | 'communications';
+	let { mode = 'all', leadId = null }: { mode?: WorkspaceMode; leadId?: string | null } = $props();
 
 	let leads = $state<MaskedLead[]>([]);
 	let totalInScope = $state(0);
@@ -138,7 +142,10 @@
 			});
 			leads = res.items;
 			totalInScope = res.total_in_scope;
-			if (res.items[0] && !res.items.some((l) => l.id === selectedLead?.id)) {
+			if (mode === 'detail' && leadId) {
+				const target = res.items.find((lead) => lead.id === leadId) ?? (await fetchLeadDetail(leadId)).lead;
+				await selectLead(target);
+			} else if (mode !== 'leads' && res.items[0] && !res.items.some((l) => l.id === selectedLead?.id)) {
 				await selectLead(res.items[0]);
 			} else if (res.items.length === 0) {
 				selectedLead = null;
@@ -210,6 +217,14 @@
 			}
 		} finally {
 			loadingTimeline = false;
+		}
+	}
+
+	function openLead(lead: MaskedLead) {
+		if (mode === 'leads' || mode === 'detail') {
+			void goto(`/leads/${encodeURIComponent(lead.id)}`);
+		} else {
+			void selectLead(lead);
 		}
 	}
 
@@ -387,7 +402,7 @@
 				workspaceUi.applyHttpDenial(err.status, err.code, err.message);
 				taskError =
 					err.status === 404 || err.status === 501
-						? 'Follow-up task endpoint pending Phase 2 backend rollout.'
+						? 'Follow-up task endpoint is unavailable on this service.'
 						: `HTTP ${err.status}: ${err.message}`;
 			} else {
 				taskError = 'Unable to create follow-up task.';
@@ -438,6 +453,7 @@
 	});
 </script>
 
+{#if mode === 'all'}
 <section id="dashboard" class="kpi-strip" aria-label="Workspace metrics summary">
 	<div class="card kpi-card">
 		<span class="small-muted">Leads in Scope</span>
@@ -460,8 +476,9 @@
 		<span class="badge">Masked log</span>
 	</div>
 </section>
+{/if}
 
-<div class="workspace-grid">
+<div class={['workspace-grid', mode === 'leads' && 'list-only']}>
 	<div class="left-col">
 		<LeadListPanel
 			{leads}
@@ -473,7 +490,7 @@
 			loading={loadingList}
 			errorMessage={listError}
 			onRetry={loadLeads}
-			onSelectLead={selectLead}
+			onSelectLead={openLead}
 			onFilterChange={(s) => {
 				stageFilter = s;
 				offset = 0;
@@ -486,6 +503,7 @@
 		/>
 	</div>
 
+	{#if mode !== 'leads'}
 	<div class="right-col">
 		{#if selectedLead}
 			<header class="card lead-banner">
@@ -513,18 +531,23 @@
 				</div>
 			</header>
 
+			{#if mode === 'all' || mode === 'detail'}
 			<MaskedContactCard lead={selectedLead} />
+			{/if}
 
+			{#if mode === 'all' || mode === 'detail' || mode === 'pipeline'}
 			<PipelineBoard
 				currentStage={selectedLead.stage}
-				actorRole="counsellor"
+				actorRole={workspaceUi.sessionRole ?? 'counsellor'}
 				{stageCounts}
 				updating={updatingStage}
 				statusMessage={stageFeedback}
 				errorMessage={stageError}
 				onUpdateStage={handleStageUpdate}
 			/>
+			{/if}
 
+			{#if mode === 'all' || mode === 'detail' || mode === 'tasks'}
 			<section id="tasks-section" class="card" aria-labelledby="tasks-heading">
 				<h3 id="tasks-heading">Follow-Up Tasks ({openTasks.length})</h3>
 				<form class="task-form" onsubmit={handleCreateFollowUp}>
@@ -601,7 +624,9 @@
 					</div>
 				{/if}
 			</section>
+			{/if}
 
+			{#if mode === 'all' || mode === 'detail' || mode === 'communications'}
 			<TimelineComposer
 				leadId={selectedLead.id}
 				hasPhone={Boolean(selectedLead.masked_phone)}
@@ -618,8 +643,9 @@
 				onSendAction={handleSendAction}
 				onRetryLast={handleRetryLastAction}
 			/>
+			{/if}
 
-			{#if workspaceUi.previewMode && stageHistory.length > 0}
+			{#if (mode === 'all' || mode === 'detail') && workspaceUi.previewMode && stageHistory.length > 0}
 				<section class="card" aria-labelledby="history-heading">
 					<div class="history-head">
 						<h3 id="history-heading">Admissions Stage History ({stageHistory.length})</h3>
@@ -640,14 +666,14 @@
 			{/if}
 		{:else}
 			<div class="card empty-workspace">
-				<h2>Counsellor Workspace</h2>
+				<h2>Select a lead</h2>
 				<p class="small-muted">
-					Select an assigned lead from the left panel, or sign in via Access &amp; Health (or
-					enable the client-only synthetic UI preview from the top bar).
+					Choose an authorized lead from the list to view its {mode === 'pipeline' ? 'pipeline' : mode === 'tasks' ? 'follow-ups' : mode === 'communications' ? 'interaction timeline' : 'details'}.
 				</p>
 			</div>
 		{/if}
 	</div>
+	{/if}
 </div>
 
 <style>
@@ -692,6 +718,7 @@
 		gap: 1.25rem;
 		align-items: start;
 	}
+	.workspace-grid.list-only { grid-template-columns: minmax(0, 1fr); }
 
 	@media (max-width: 960px) {
 		.workspace-grid {

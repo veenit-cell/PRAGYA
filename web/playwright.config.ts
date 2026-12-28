@@ -12,6 +12,9 @@ export default {
 		baseURL: webUrl,
 		trace: 'on-first-retry',
 		launchOptions: {
+			...(procEnv?.PRAGYA_BROWSER_EXECUTABLE
+				? { executablePath: procEnv.PRAGYA_BROWSER_EXECUTABLE }
+				: {}),
 			args: ['--no-proxy-server']
 		}
 	},

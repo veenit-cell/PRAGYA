@@ -44,11 +44,8 @@ function cloneTasksByLead(): Record<string, TaskSummary[]> {
 }
 
 class WorkspaceUiState {
-	/**
-	 * Client-only preview toggle for inspecting UI workflows when backend endpoints
-	 * return 401/501/503 before Phase 3/4 completion. Never stored in localStorage.
-	 */
-	previewMode = $state(false);
+	/** Legacy fixture branches are inaccessible in the application runtime. */
+	readonly previewMode = false;
 	/** Optional sidebar search sync and collapsed desktop state (memory-only). */
 	quickSearch = $state('');
 	sidebarCollapsed = $state(false);
@@ -106,10 +103,6 @@ class WorkspaceUiState {
 		return SYNTHETIC_COURSES;
 	}
 
-	setPreviewMode(enabled: boolean) {
-		this.previewMode = enabled;
-	}
-
 	setSessionAuthenticated(role: Role | null, notice: string | null = null) {
 		this.sessionStatus = 'authenticated';
 		this.sessionRole = role;
@@ -133,6 +126,9 @@ class WorkspaceUiState {
 		} else if (httpStatus === 403) {
 			if (lower.includes('revoked') || lower.includes('device') || lower.includes('network')) {
 				this.sessionStatus = 'revoked';
+				this.sessionNotice = message;
+			} else if (this.sessionStatus === 'authenticated') {
+				// A route-level permission denial does not invalidate a valid staff session.
 				this.sessionNotice = message;
 			} else {
 				this.sessionStatus = 'denied';
