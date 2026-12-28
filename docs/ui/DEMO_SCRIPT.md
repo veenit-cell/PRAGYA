@@ -1,6 +1,6 @@
 # PRAGYA three-minute production demonstration
 
-Production URLs: https://pragya-web-seven.vercel.app/ and https://pragya-api.vercel.app/. The private screen recording at .local/secrets/PRAGYA-production-demo.webm is 3:12.32, 1280x720, 25 fps, video-only. Codex 2 verified the file metadata but did not create or inspect the screen contents. Owner content review is pending; do not publish until that review is complete. Independent audit remains PENDING.
+Production URLs: https://pragya-web-seven.vercel.app/ and https://pragya-api.vercel.app/. The private verified screen recording at .local/secrets/PRAGYA-production-demo-verified-3min.webm is 2:59.92, 1280x720, 25 fps, video-only. Codex 1 reports sampled-frame review at 0:05 and 2:55; Codex 2 independently verified the file metadata. Owner content review is pending. Do not publish without the owner approval. Independent audit remains PENDING.
 
 ## Walkthrough
 
@@ -22,4 +22,4 @@ Production URLs: https://pragya-web-seven.vercel.app/ and https://pragya-api.ver
 - Rust/Python parity is verified separately; synthetic offline metrics are not production model performance.
 - Independent audit: PENDING.
 
-The existing WebM has no narration audio and still requires owner review. Do not represent it as independently approved or publish it without the owner's approval.
+The recording has no narration audio and remains a private owner-review artifact. Codex 1 reports sampled-frame review only; it does not narrate the walkthrough or show every workflow. Do not represent it as independently approved or publish it without the owner approval.

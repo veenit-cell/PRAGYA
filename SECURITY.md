@@ -1,6 +1,6 @@
 # PRAGYA security note — integrated release
 
-Scope: integrated production release reported at 7f4a8d14c92fa1d676ca09c63a496cf625065955, checked 2026-12-28. This is an implementation/evidence note, not an independent security assessment, production certification or legal opinion. Independent audit status is PENDING. Production URLs remain https://pragya-web-seven.vercel.app/ and https://pragya-api.vercel.app/.
+Scope: deployed integrated application source a57e5a1822763b8fb230e49fdecb521b332dee9e, with documentation-only commits through release branch tip ebda26def27c19640ee99f7a3d06cf95f00b049b, checked 2026-12-28. This is an implementation/evidence note, not an independent security assessment, production certification or legal opinion. Independent audit status is PENDING. Production URLs remain https://pragya-web-seven.vercel.app/ and https://pragya-api.vercel.app/.
 
 ## Implemented controls and observed evidence
 
@@ -24,6 +24,6 @@ The UI's no-export control and page-size bounds are defense in depth, not a guar
 - Full exhaustive verification of every role, device lifecycle, cumulative-read policy, view-audit path, audit-chain tamper handling, seed reproducibility and all channel consent states remains open.
 - Call, WhatsApp, SMS, email, web-chat, video and walk-in UI actions are labeled simulated, local, sandbox or manual as applicable. No external delivery is claimed.
 - Cost figures in COST_ANALYSIS.md are estimates from public list prices; the owner's actual Vercel/Neon plans, usage, tax, backups and operations costs are unknown.
-- The current frontend production revision is the integrated release. A newer local-only risk-status badge commit was checked but not promoted because this runner lacks a valid Vercel CLI login. The deployed application and stable URLs remain available and verified.
+- The live/pending/preview risk-status badge from frontend change 3153a94 is included in deployed application source a57e5a1. Codex 1 reports that source on the existing pragya-web project; Codex 2 directly confirmed both preserved URLs and all health/readiness probes return HTTP 200. No additional deployment was attempted by Codex 2.
 
 This note accurately records observed/test-reported behavior and should not be presented as independent approval.

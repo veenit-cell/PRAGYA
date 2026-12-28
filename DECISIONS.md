@@ -106,3 +106,9 @@
 - Do not call synthetic-only rules output calibrated production AI. Live telemetry-to-advisory-event, audit linkage, dedupe and tenant isolation passed the production test; independent security audit remains PENDING.
 - The integrated production frontend is revision 7f4a8d1 per Codex 1's handoff. Frontend commit 3153a94 improves live/pending/preview risk status and passes local checks, but remains unpromoted because the current Vercel CLI session is expired. Keep the working release and its rollback available until authorized deployment access is restored.
 - The 3:12 silent WebM is a private recording artifact; owner must review its contents before submission or publication.
+## 2026-12-28 — Current integrated release supersedes earlier frontend blocker
+
+- Current deployed application source is a57e5a1822763b8fb230e49fdecb521b332dee9e, including the risk status badge change. Release branch tip ebda26d adds docs only after application source. Codex 1 reports the original Vercel projects/deployments; Codex 2 directly rechecked the preserved URLs and health/readiness.
+- The local Vercel CLI login expiry does not block current release verification; Codex 1 deployed the verified source using the approved Vercel context. Do not create or relink projects.
+- Use the owner-review demo artifact PRAGYA-production-demo-verified-3min.webm (2:59.92, silent) as the final recording; the earlier 3:12 raw capture is not the selected submission artifact.
+- Keep independent audit PENDING and retain stated limits on exhaustive security evidence and production model calibration.

@@ -4,7 +4,7 @@ Source: official EduCRM brief, page 1, SHA-256 b6e0753ec5c87abc62b70dd389a9f9a92
 
 ## Release and evidence scope
 
-The integrated production revision reported by Codex 1 is 7f4a8d14c92fa1d676ca09c63a496cf625065955. Existing URLs remain https://pragya-web-seven.vercel.app/ and https://pragya-api.vercel.app/. Codex 2 directly checked the production URLs and ran live tests from the already-approved office egress. Codex 1 deployment IDs and security-probe outcomes below are attributed to the shared AI_RISK_PRODUCER_HANDOFF.md; they were not re-run by Codex 2 unless stated. The newer frontend-only status-display commit 3153a94 is locally checked but is not part of the deployed integrated revision.
+The deployed application source is integrated revision a57e5a1822763b8fb230e49fdecb521b332dee9e. It is on release/pragya-integrated, whose current GitHub tip ebda26def27c19640ee99f7a3d06cf95f00b049b adds documentation only. The application source includes frontend status-display change 3153a94. Codex 1 reports API deployment dpl_4hrFhxG6AHJU4YdfasfHaYUu4FZM and web deployment dpl_EsZYjfPDTpC1s7LWPkWPmN21KoA1 in the existing projects; production URLs remain https://pragya-web-seven.vercel.app/ and https://pragya-api.vercel.app/. Codex 2 directly checked frontend root, frontend /api/health and /api/ready, API /health and /ready: all HTTP 200, health/readiness database connected. Deployment IDs and Codex 1 test runs are attributed to the shared handoff.
 
 | ID | Mandatory requirement | Implementation references | Current evidence | Status and remaining gap |
 |---|---|---|---|---|
@@ -19,7 +19,7 @@ The integrated production revision reported by Codex 1 is 7f4a8d14c92fa1d676ca09
 | R-009 | Supply repository, architecture and synthetic seed. | README.md; ARCHITECTURE.md; docs/DEMO_SEED.md; docs/SYNTHETIC_SCALE_DATA.md; api/src/crm/seed.rs; api/src/crm/scale_seed.rs | Artifacts and seed source exist; production manager analytics returned persisted synthetic leads. Codex 1 reports current seed/runtime checks. | PARTIAL. A clean-checkout reproduction and independent seed identity/integrity review are not recorded here. |
 | R-010 | Provide a concise security note. | SECURITY.md | Updated with actual controls, test evidence and limitations; independent audit is explicitly pending. | DOCUMENTED. This note is not an independent assessment or legal compliance opinion. |
 | R-011 | Provide INR cost per counsellor seat per month. | COST_ANALYSIS.md | Dated Vercel/Neon list-price assumptions and 10/25/50/100-seat calculations are documented. | ESTIMATE COMPLETE; actual spend unverified. Existing account plans, usage, tax, backups and operations labor were unavailable. No extra infrastructure or purchase is proposed. |
-| R-012 | Provide a three-minute demonstration video. | docs/ui/DEMO_SCRIPT.md; private artifact .local/secrets/PRAGYA-production-demo.webm | Private WebM metadata reports 3:12.32, 1280x720, 25 fps, video-only. It was not created by Codex 2 and its screen contents still require owner review. | RECORDED; CONTENT REVIEW PENDING. Not uploaded or published; no narration track. |
+| R-012 | Provide a three-minute demonstration video. | docs/ui/DEMO_SCRIPT.md; private artifact .local/secrets/PRAGYA-production-demo-verified-3min.webm | Codex 1 reports a 2:59.92, 1280x720, 25 fps silent production capture and sampled-frame review at 0:05 and 2:55. Codex 2 independently verified the file metadata. | RECORDED; owner content review remains pending. Not uploaded or published; no narration track. |
 
 ## Exact verification evidence
 
@@ -31,7 +31,7 @@ Result: 1 passed in 53.8s. It checked manager login, /auth/me, unauthenticated d
 
 From web/, the risk command was:
 npx.cmd playwright test --config=tests/live/playwright.config.ts risk-telemetry.spec.ts --workers=1 --timeout=2100000
-Result: 1 passed in 27.8m. It used two synthetic manager tenants, 80 authenticated views in one closed UTC quarter-hour bucket, a rules-only advisory event, event explanation, one audit linkage per produced event after replay, stable event IDs and cross-tenant absence. Synthetic audit/risk records remain in the existing Neon database.
+Result: 1 passed in 27.8m. It used two synthetic manager tenants, 80 authenticated views in one closed UTC quarter-hour bucket, a rules-only advisory event, event explanation, one audit linkage per produced event after replay, stable event IDs and cross-tenant absence. Synthetic audit/risk records remain in existing Neon. Codex 1 separately reports the same authorized-runner Risk suite passed 1/1 in 18.2m on the current integrated release.
 
 A separate authenticated live action probe used a new reserved synthetic intake with explicit walk_in consent. A first attempt against an existing lead without consent correctly returned 403; consent enforcement was not bypassed. The consented action returned 202, is_simulated=true, status=simulated_sent, replay returned the same ID, and timeline GET contained the action with wire fields is_simulated and redacted_summary. No external channel delivery occurred.
 
@@ -39,6 +39,6 @@ Rust/Python parity is recorded at GitHub Actions run 52183769933 for ddcbad9818e
 
 ## Remaining gates
 
-The currently deployed frontend is the tested integrated revision reported as 7f4a8d1. Frontend commit 3153a94 (risk API status badge) passes Svelte diagnostics, 14 unit tests and production build locally but is not deployed. This runner's Vercel CLI reports login_required, so no follow-up deployment was attempted. The existing integrated production application remains live and the original URLs are unchanged.
+The deployed application source is a57e5a1, including the risk API live/pending/preview badge. Codex 1 reports API dpl_4hrFhxG6AHJU4YdfasfHaYUu4FZM and web dpl_EsZYjfPDTpC1s7LWPkWPmN21KoA1 in the existing projects. The release branch tip ebda26d contains documentation-only commits after a57e5a1. Production health/readiness and authenticated Core/Risk workflows are verified; the 3-minute video exists at the private path above and awaits owner content review.
 
 Independent audit remains PENDING. R-001–R-009 include partial/exhaustiveness gaps above; R-012 video screen contents await owner review. No student scoring, carrier-delivery claim, calibrated production model claim or compliance claim is made.

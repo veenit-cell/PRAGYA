@@ -137,3 +137,13 @@ Observed local check caveat: ordinary Playwright launch first failed with sandbo
 - [x] Confirmed private WebM metadata: 3:12.32, 1280x720, 25 fps, silent. Owner content review remains pending.
 - [ ] Promote frontend status-badge commit 3153a94 only after integration and authorized Vercel deployment context is available. Existing integrated production revision remains live; this runner's Vercel CLI returned login_required.
 - [ ] Independent audit remains PENDING. Requirement gaps/exhaustiveness limits are documented in REQUIREMENTS_TRACEABILITY.md.
+## 2026-12-28 — Current integrated-release superseding update
+
+This section supersedes preceding historical unchecked items about API recovery, runner access, second-tenant provisioning, production promotion and demo recording.
+
+- [x] Codex 1 reports integrated application source a57e5a1822763b8fb230e49fdecb521b332dee9e deployed as API dpl_4hrFhxG6AHJU4YdfasfHaYUu4FZM and web dpl_EsZYjfPDTpC1s7LWPkWPmN21KoA1 in the existing Vercel projects. Release branch tip ebda26d adds documentation-only changes after that source.
+- [x] Codex 2 rechecked existing public URLs: frontend root, same-origin API health/readiness, API health/readiness all returned 200; health/readiness reported database connected.
+- [x] The final application source includes the live/pending/preview risk status badge from frontend change 3153a94. The earlier Vercel CLI login blocker is superseded by Codex 1's deployment.
+- [x] Codex 1 reports current authorized-runner Core 1/1 and Risk 1/1; Codex 2 also ran authenticated production Core 1/1, Risk 1/1 and a consented simulated action/replay/timeline contract check.
+- [x] Verified production demonstration recording is at the protected local path .local/secrets/PRAGYA-production-demo-verified-3min.webm; metadata is 2:59.92, 1280x720, silent. Owner content review remains pending.
+- [ ] Independent audit remains PENDING. Requirement-specific limitations and partial statuses are in REQUIREMENTS_TRACEABILITY.md.

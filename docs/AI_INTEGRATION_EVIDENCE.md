@@ -1,6 +1,6 @@
 # AI integration and release evidence
 
-Scope: integrated production source reported at 7f4a8d14c92fa1d676ca09c63a496cf625065955. The final independent audit remains PENDING. Production model calibration/performance is not claimed.
+Scope: deployed integrated application source a57e5a1822763b8fb230e49fdecb521b332dee9e on the preserved production URLs. The current release branch tip ebda26def27c19640ee99f7a3d06cf95f00b049b adds documentation-only commits. Independent audit remains PENDING. Production model calibration/performance is not claimed.
 
 ## Architecture
 
@@ -22,6 +22,6 @@ The integrated backend extracts a UTC-aligned 15-minute session window, validate
 
 The selected production inference is rules-only and not calibrated. Synthetic held-out metrics in ML_EVALUATION.md are offline evaluation only, not production performance. Training provenance remains synthetic-only. Do not score students or present a risk event as a finding of misconduct; the panel is for human review.
 
-The frontend client normalizes the live backend interaction wire fields is_simulated/redacted_summary to the UI shape simulated/summary. That mapping has a passing unit test and the live action is visible in the timeline. Frontend commit 3153a94 adds an explicit live/pending/preview risk API status badge and passes local Svelte check, 14 logic tests and production build; it is not in the deployed integrated source because this runner's Vercel CLI authentication is expired.
+The frontend client normalizes the live backend interaction wire fields is_simulated/redacted_summary to the UI shape simulated/summary. That mapping has a passing unit test and the live action is visible in the timeline. Frontend change 3153a94 adds an explicit live/pending/preview risk API status badge; its Svelte check, 14 logic tests and production build passed, and the change is included in deployed application source a57e5a1.
 
 Independent audit remains PENDING. Further calibration, threshold changes, automatic actions and non-synthetic training are outside this release.
