@@ -41,6 +41,38 @@ import { validateApiProxyPath } from '../src/lib/utils/proxy.ts';
 import { eligibleTeamCounsellors } from '../src/lib/utils/teamScope.ts';
 import { resolveClientIp } from '../src/lib/utils/clientIp.ts';
 import { POST as proxyPost } from '../src/routes/api/[...path]/+server.ts';
+import { getRiskStatusBadge } from '../src/lib/utils/riskStatus.ts';
+
+test('risk status badge distinguishes live API success from pending and synthetic preview', () => {
+	assert.deepEqual(
+		getRiskStatusBadge({ apiConnected: true, evaluation: null, previewMode: false }),
+		{ label: 'Live Risk API: advisory; synthetic reference', tone: 'accent' }
+	);
+	assert.deepEqual(
+		getRiskStatusBadge({ apiConnected: false, evaluation: null, previewMode: false }),
+		{ label: 'Model Status: Pending Backend', tone: 'neutral' }
+	);
+	assert.deepEqual(
+		getRiskStatusBadge({ apiConnected: false, evaluation: null, previewMode: true }),
+		{ label: 'Model Status: Preview Fixture', tone: 'neutral' }
+	);
+	assert.deepEqual(
+		getRiskStatusBadge({
+			apiConnected: true,
+			evaluation: {
+				model_version: 'synthetic-session-iforest-1.0.0',
+				threshold: null,
+				precision: null,
+				recall: null,
+				false_positive_rate: null,
+				is_synthetic_evaluation: true,
+				rules_fallback: true
+			},
+			previewMode: false
+		}),
+		{ label: 'Rules-Only Fallback', tone: 'warn' }
+	);
+});
 
 test('API proxy preserves bodyless 204, 205, and 304 upstream responses', async () => {
 	const path = 'leads/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/tasks/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/complete';
